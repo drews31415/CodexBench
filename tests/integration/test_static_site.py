@@ -72,9 +72,9 @@ def test_site_renders_every_release_experiment_and_selection():
     for value in ("[−6,515, +20,406]", "+5,790 토큰", "−12.5%p", "[−18.8%p, 0.0%p]"):
         assert value in bench, value
     assert "[−6,515, +20,406]" in docs and "+5,790 토큰" in docs
-    # The run summary and the invalid-experiment banner live on the audit screen since the 2026-11-28 simplification.
-    assert "33 / 7" in result["probes"]["audit:submission-2026-11-27:aah-main-emergency-v2"]
-    assert "무효 실험" in result["probes"]["audit:submission-2026-11-27:aah-main-emergency-v1"]
+    # The run totals live in the results screen's trust panel; an explicit link to v1 shows the invalid-experiment banner.
+    assert "독립 판정 40건 (성공 33 · 실패 7)" in bench
+    assert "무효 실험" in result["probes"]["benchmark:submission-2026-11-27:aah-main-emergency-v1"]
 
 
 # ---------------------------------------------------------------- dashboard rework (repository graphs, browser check)
@@ -127,22 +127,31 @@ def test_site_renders_repository_graphs_replay_steps_and_notices():
     assert result["repos"] == len(repository_graphs.load(ROOT)["tasks"]) and result["steps"] == 8
     assert result["probes"]["stamps"][0] == "2026-11-27 21:30 UTC (2026-11-28 06:30 KST)"
     assert result["probes"]["stamps"][1] == "2026-12-31 15:05 UTC (2027-01-01 00:05 KST)"
+    wf = result["probes"]["wfCheck"]
+    assert wf["bad"] == [] and wf["runs"] > 0 and wf["loops"] > 0, wf
+    start, loop, end = (result["probes"][k] for k in ("wfStart", "wfLoop", "wfEnd"))
+    for page in (start, loop, end):
+        assert '<svg class="wf"' in page and "Workflow Graph" in page and "그래프 진단과는 다름" in page
+    assert "INITIAL_CONTEXT → <strong>RUN</strong>" in start or "INIT → <strong>RUN</strong>" in start
+    assert "RECOVERY_CONTEXT → <strong>RUN</strong>" in loop and "↺ 복구 루프" in loop and 'class="we now loop"' in loop
+    assert "FINALIZE → <strong>REPORT</strong>" in end and "<strong>독립 평가</strong> — REPORT 뒤" in end
+    assert "NO_SAFE_CONTINUATION" in result["probes"]["wfFail"]
     for key in ("badHash", "badGraph", "badCase"):
         assert "주소 확인" in result["probes"][key], key
     overview = result["probes"]["overview"]
     record = json.loads((ROOT / "docs/submission/data/verification-record.json").read_text(encoding="utf-8"))
     passed = next(s for s in record["steps"] if s["id"] == "tests")["counts"]["passed"]
-    data, _ = static_site.site_payload(ROOT)
-    runs = sum(len(e["runs"]) for e in data["experiments"].values()) + sum(len(s["runs"]) for s in data["synthetic"])
-    for value in (f">{passed:,}<", "시스템 동작 방식", "핵심 기능 탐색", "연구 결과", "Harness Engineering", "Loop Engineering"):
+    for value in (f">{passed:,}<", "시스템 동작 방식", "핵심 기능 탐색", "연구 결과", "Harness Engineering", "Loop Engineering", "복구 개입 → 독립 PASS"):
         assert value in overview, value
-    assert f">{runs}<" in result["probes"]["audit:submission-2026-11-27:aah-main-emergency-v2"]
-    # Analysis screens list only the final experiment; the invalid one stays reachable from the audit screen.
+    # Five screens; the results screen carries the verdict, the limitations and the trust evidence of the removed audit screen.
     probes = result["probes"]
-    assert 'value="aah-main-emergency-v1"' not in probes["benchmark:submission-2026-11-27:aah-main-emergency-v2"]
-    assert 'value="aah-main-emergency-v1"' in probes["benchmark:submission-2026-11-27:aah-main-emergency-v1"]
-    assert "Main v1 실행 기록 보기" in probes["audit:submission-2026-11-27:aah-main-emergency-v2"]
-    assert "일치 8/8건" in probes["audit:submission-2026-11-27:aah-main-emergency-v2"]
+    results = probes["benchmark:submission-2026-11-27:aah-main-emergency-v2"]
+    for value in ("결론: 정책 간 차이는 아직 확인되지 않았다", "주요 한계", "결과를 믿을 수 있는 근거", "무효 처리한 첫 실험", "Main v1", "verify-public", "8/8"):
+        assert value in results, value
+    for key, page in probes.items():
+        if ":" in key and key.split(":")[0] in ("overview", "benchmark", "replay", "graph", "context"):
+            assert 'data-key="exp"' not in page and 'data-key="release"' not in page, key  # one fixed data basis, no selectors
+    assert "무효 실험" in probes["benchmark:submission-2026-11-27:aah-main-emergency-v1"]  # an explicit link to v1 still says it is invalid
 
 
 def _chrome() -> str | None:

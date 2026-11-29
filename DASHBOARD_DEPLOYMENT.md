@@ -2,7 +2,7 @@
 
 심사위원이 설치나 Codex 인증 없이 링크만으로 실험 결과를 확인하도록 웹 대시보드를 배포하는 절차다. 두 가지 방법이 있다. "사용자 승인·인증이 필요한 단계"는 계정 소유자가 직접 해야 한다.
 
-**현재 상태 (2026-11-28 확인).** GitHub Pages가 `main` 브랜치의 `/docs`에서 배포 중이다: https://drews31415.github.io/CodexBench/dashboard/ . 배포본은 커밋 `84b839b`의 `docs/dashboard/index.html`과 바이트 단위로 같았다(SHA-256 `48bdc6df…`). 2026-11-28 대시보드 개선본은 아직 푸시하지 않았다 — 푸시는 계정 소유자 승인 대상이다.
+**현재 상태 (2026-11-28 확인).** GitHub Pages가 `main` 브랜치의 `/docs`에서 배포 중이다: https://drews31415.github.io/CodexBench/dashboard/ . 배포본은 커밋 `84b839b`의 `docs/dashboard/index.html`과 바이트 단위로 같았다(SHA-256 `48bdc6df…`). 2026-11-28 대시보드 개선본은 커밋 `feccd02`까지 `origin/main`에 푸시됐다(2026-11-30 확인). 2026-11-30 Replay Workflow Graph 추가분은 아직 푸시하지 않았다 — 푸시는 계정 소유자 승인 대상이다.
 
 | 방법 | 24시간 접근 | 서버 | 권장 용도 |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@
 
 ## A. 정적 페이지 (GitHub Pages, 권장)
 
-`docs/dashboard/index.html`은 `public_data/`에서 생성한 단일 HTML 파일이다. 화면 코드, 공개 데이터, 그림이 모두 들어 있고 외부 요청이 없다(CSP `default-src 'none'`). 7개 화면, release·실험 선택, 상태 배너, 마지막 갱신 시각, 심사위원 빠른 탐색, 과제별 Repository Graph 탐색을 제공한다. `python -m analysis.public_export export`·`release`를 실행할 때마다 자동으로 다시 만들어지므로 데이터와 어긋나지 않는다(테스트 `test_committed_site_reproduces_from_the_public_store`).
+`docs/dashboard/index.html`은 `public_data/`에서 생성한 단일 HTML 파일이다. 화면 코드, 공개 데이터, 그림이 모두 들어 있고 외부 요청이 없다(CSP `default-src 'none'`). 5개 화면(개요·복구 Replay·그래프 진단·컨텍스트·실험 결과)을 제출 release의 주 실험 기준으로 보여 준다(2026-11-30 정리, `docs/project/DASHBOARD_REWORK_2026-11-28.md` §9). 복구 Replay는 단계 목록 위에 **Workflow Graph**를 그린다: 하네스 상태 머신(TECHNICAL_SPEC §11.1)의 상태를 노드로, 그 run에 기록된 상태 전이(`transitions`)를 엣지로 표시하고, 재생 단계마다 점이 실제 경로를 따라 이동한다(복구 루프 `RECOVERY_CONTEXT → RUN`, 독립 평가는 점선·되돌아가는 선 없음). 실행 제어 흐름이며 그래프 진단(Repository/Execution Graph)과 다르다고 화면에 표시한다. `python -m analysis.public_export export`·`release`를 실행할 때마다 자동으로 다시 만들어지므로 데이터와 어긋나지 않는다(테스트 `test_committed_site_reproduces_from_the_public_store`).
 
 | 파일 | 역할 |
 | --- | --- |

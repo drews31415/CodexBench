@@ -43,11 +43,12 @@ for (const rid of info.releases) {
   probes["release:" + rid] = check("overview " + rid, A.view(A.parseHash("#overview?release=" + enc(rid))));
   for (const e of scope.exps) {
     const base = "release=" + enc(rid) + "&exp=" + enc(e);
-    for (const tab of ["overview", "benchmark", "audit"]) {
+    for (const tab of ["overview", "benchmark", "replay", "graph", "context"]) {
       probes[tab + ":" + rid + ":" + e] = check(tab + " " + rid + " " + e, A.view(A.parseHash("#" + tab + "?" + base)));
     }
     for (const task of Object.keys((data.experiments[e] || {}).tasks || {})) {
       for (const c of A.COND) {
+        // Old "#trace" links open the same run in the Replay.
         check("trace " + base + " " + task + " " + c, A.view(A.parseHash("#trace?" + base + "&task=" + task + "&cond=" + c)));
         check("context " + base + " " + task + " " + c, A.view(A.parseHash("#context?" + base + "&task=" + task + "&cond=" + c)));
       }
@@ -75,6 +76,35 @@ if (A.picks) {
   probes.badGraph = check("bad graph", A.view(A.parseHash("#graph?graph=nope")));
   probes.badRepo = check("bad repo", A.view(A.parseHash("#graph?gmode=repo&rtask=nope")));
   probes.badCase = check("bad case", A.view(A.parseHash("#replay?case=nope")));
+}
+if (A.wfSteps) {
+  // Workflow Graph step assignment over every public run: sequence order never moves backwards, the first Codex turn is
+  // step 0, the recovery hand-off (RECOVERY_CONTEXT → RUN) is step 6 and finalisation is the last step.
+  const runs = Object.values(data.experiments || {}).flatMap((e) => Object.values(e.runs || {}))
+    .concat((data.synthetic || []).flatMap((s) => Object.values(s.runs || {})));
+  const bad = [];
+  let loops = 0;
+  for (const r of runs) {
+    const tr = r.transitions || [];
+    const st = A.wfSteps(tr);
+    st.forEach((s, i) => {
+      const t = tr[i];
+      if (s < 0 || s > info.steps - 1 || (i && s < st[i - 1])) bad.push(r.run_id + " #" + t.seq + " step " + s);
+      if (t.from === "RECOVERY_CONTEXT" && t.to === "RUN") { loops += 1; if (s !== 6) bad.push(r.run_id + " recovery hand-off at step " + s); }
+      if ((t.to === "FINALIZE" || t.to === "REPORT") && s !== info.steps - 1) bad.push(r.run_id + " " + t.to + " at step " + s);
+    });
+    const firstRun = tr.findIndex((t) => t.to === "RUN");
+    if (firstRun >= 0 && st[firstRun] !== 0) bad.push(r.run_id + " first RUN at step " + st[firstRun]);
+  }
+  probes.wfCheck = { runs: runs.length, loops, bad };
+  const pk = A.picks({});
+  if (pk && pk.ok) {
+    const key = "#replay?case=" + enc(pk.exp + "|" + pk.ok.run_id) + "&step=";
+    probes.wfStart = check("wf start", A.view(A.parseHash(key + "0")));
+    probes.wfLoop = check("wf loop", A.view(A.parseHash(key + "6")));
+    probes.wfEnd = check("wf end", A.view(A.parseHash(key + String(info.steps - 1))));
+  }
+  if (pk && pk.fail) probes.wfFail = check("wf fail", A.view(A.parseHash("#replay?case=" + enc(pk.exp + "|" + pk.fail.run_id) + "&step=" + String(info.steps - 1))));
 }
 if (A.stamp) probes.stamps = [A.stamp("2026-11-27T21:30:00Z"), A.stamp("2026-12-31T15:05:00Z"), A.stamp("2026-11-27T12:12:33Z")];
 const summary = { kind: info.kind, releases: info.releases.length, graphs: graphs.size, cases: cases.size, repos: repos.size, steps: info.steps };

@@ -95,7 +95,7 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
     }
     const visible = (el) => { const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const inter = (a, b, pad) => a.left < b.right - pad && b.left < a.right - pad && a.top < b.bottom - pad && b.top < a.bottom - pad;
-    document.querySelectorAll('svg.arch, svg.flow').forEach((svg) => {
+    document.querySelectorAll('svg.arch, svg.flow, svg.wf').forEach((svg) => {
       if (!visible(svg)) return;
       const texts = [...svg.querySelectorAll('text')].filter(visible).map((t) => ({ t: t.textContent, r: t.getBoundingClientRect(), node: t.closest('.anode') }));
       for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (inter(texts[i].r, texts[j].r, 1)) out.textOverlap.push('arch: ' + texts[i].t + ' / ' + texts[j].t);
@@ -132,10 +132,10 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   notes.picks = data.picks;
   const exp = data.picks.exp;
   const screens = [
-    ["overview", "#overview"], ["benchmark", "#benchmark"], ["trace", "#trace?task=AAH-D04&cond=E"],
+    ["overview", "#overview"], ["benchmark", "#benchmark"],
     ["graph-repo", "#graph?gmode=repo&rtask=" + data.picks.repo], ["graph-diag-synthetic", "#graph?gmode=diag&graph=" + encodeURIComponent(data.picks.syn)],
     ["graph-diag-live", "#graph?gmode=diag&graph=" + encodeURIComponent(data.picks.live)], ["context", "#context?task=" + data.picks.dcc[0] + "&cond=" + data.picks.dcc[1]],
-    ["replay", "#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=3"], ["audit", "#audit"],
+    ["replay", "#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=3"],
   ];
   const modes = [["desktop", 1366, 900, false], ["mobile", 390, 844, true]];
   for (const [mname, w, h, mobile] of modes) {
@@ -168,23 +168,30 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   await setView(1366, 900, false, "light");
   await load("#overview");
   ok(await evalJs("document.querySelector('[data-tab=overview]').getAttribute('aria-selected')") === "true", "overview tab selected on load");
+  ok(await evalJs("[...document.querySelectorAll('.tabs [data-tab]')].map((b) => b.dataset.tab).join()") === "overview,replay,graph,context,benchmark", "five screens in story order");
+  await evalJs("document.querySelector('[data-tab=graph]').click();0"); await sleep(150);
   await evalJs("document.querySelector('[data-tab=benchmark]').click();0"); await sleep(150);
-  await evalJs("document.querySelector('[data-tab=audit]').click();0"); await sleep(150);
-  ok((await evalJs("location.hash")).startsWith("#audit"), "tab click updates hash");
+  ok((await evalJs("location.hash")).startsWith("#benchmark"), "tab click updates hash");
   await evalJs("history.back();0"); await sleep(400);
-  ok((await evalJs("location.hash")).startsWith("#benchmark") && await evalJs("document.querySelector('[data-tab=benchmark]').getAttribute('aria-selected')") === "true", "browser back returns to the previous tab");
+  ok((await evalJs("location.hash")).startsWith("#graph") && await evalJs("document.querySelector('[data-tab=graph]').getAttribute('aria-selected')") === "true", "browser back returns to the previous tab");
   await evalJs("history.forward();0"); await sleep(400);
-  ok((await evalJs("location.hash")).startsWith("#audit"), "browser forward");
+  ok((await evalJs("location.hash")).startsWith("#benchmark"), "browser forward");
+  // old links to the removed screens open their replacement
+  await go("#trace?task=AAH-D04&cond=E");
+  ok(await evalJs("document.querySelector('[data-tab=replay]').getAttribute('aria-selected') === 'true' && /AAH-D04 · E/.test(document.querySelector('.rp-title').textContent)"), "old trace link opens that run in the Replay");
+  await go("#audit");
+  ok(await evalJs("document.querySelector('[data-tab=benchmark]').getAttribute('aria-selected') === 'true' && !document.querySelector('.callout.warn[role=status]')"), "old audit link opens the results");
   // keyboard tabs
-  await evalJs("document.querySelector('[data-tab=audit]').focus();0");
+  await go("#benchmark");
+  await evalJs("document.querySelector('[data-tab=benchmark]').focus();0");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   await sleep(200);
-  ok((await evalJs("location.hash")).startsWith("#replay") && await evalJs("document.activeElement.dataset.tab") === "replay", "arrow key moves between tabs");
+  ok((await evalJs("location.hash")).startsWith("#context") && await evalJs("document.activeElement.dataset.tab") === "context", "arrow key moves between tabs");
   // quick-tour links resolve to representative cases
   await load("#overview");
   const quick = await evalJs("[...document.querySelectorAll('a.qlink, a.audit-link')].map(a => a.getAttribute('href'))");
-  ok(quick.length === 5 && quick.every(Boolean), "four feature links and the audit link have targets");
+  ok(quick.length === 5 && quick.every(Boolean), "four feature links and the results link have targets");
   for (const href of quick) {
     await go(href);
     const r = await evalJs("({ notice: !!document.querySelector('.callout.warn[role=status]'), err: !!document.querySelector('#view .err'), hash: location.hash })");
@@ -192,7 +199,19 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   }
   // replay controls
   await go("#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=0");
-  ok(await evalJs("document.querySelectorAll('.stepper li').length") === 8, "replay shows 8 steps");
+  ok(/^1 \/ 8/.test(await evalJs("document.querySelector('.stepno').textContent")), "replay shows the step counter (no separate step list)");
+  ok(await evalJs("!!document.querySelector('svg.wf .wn.now') && document.querySelectorAll('svg.wf animateMotion').length === 0"), "replay workflow graph marks the current state; reduced motion removes the token animation");
+  await evalJs("document.querySelector('svg.wf .wn[data-act=step][data-step=\"5\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));0"); await sleep(150);
+  ok(/step=5/.test(await evalJs("location.hash")), "clicking a workflow graph state jumps to its replay step");
+  const notIv = await evalJs("(() => { const A = window.AAHDashboard; return A.options({}).caseKeys.find((k) => !/^synthetic/.test(k) && A.view(A.parseHash('#replay?case=' + encodeURIComponent(k))).includes('data-skip=\"3,4,5,6\"')) || ''; })()");
+  ok(!!notIv, "a replay case without intervention exists");
+  await go("#replay?case=" + encodeURIComponent(notIv) + "&step=0");
+  ok(await evalJs("document.querySelector('#view .rp').dataset.skip") === "3,4,5,6", "a run without intervention marks steps 4–7 as not applicable");
+  await evalJs("document.querySelector('[data-act=next]').click();0"); await sleep(150);
+  await evalJs("document.querySelector('[data-act=next]').click();0"); await sleep(150);
+  await evalJs("document.querySelector('[data-act=next]').click();0"); await sleep(150);
+  ok(/step=7/.test(await evalJs("location.hash")), "next skips the steps that do not apply");
+  await evalJs("document.querySelector('[data-act=first]').click();0"); await sleep(150);
   await evalJs("document.querySelector('[data-act=next]').click();0"); await sleep(150);
   ok(/step=1/.test(await evalJs("location.hash")), "replay next");
   await evalJs("document.querySelector('[data-act=first]').click();0"); await sleep(150);
@@ -225,7 +244,7 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   await evalJs("document.querySelector('[data-gz=reset]').click();0");
   ok(await evalJs("!document.querySelector('.gn.sel') && [...document.querySelectorAll('.gn')].every(g => g.style.display === '')"), "reset clears selection and filters");
   // copy button
-  await go("#audit");
+  await go("#benchmark");
   await evalJs("document.querySelector('[data-copy]').click();0"); await sleep(300);
   ok(/복사됨|Ctrl/.test(await evalJs("document.querySelector('[data-copy]').textContent")), "copy button responds");
   ok(/^[0-9a-f]{64}$/.test(await evalJs("(document.querySelector('meta[name=aah-bundle-sha256]')||{}).content")), "page carries the full data hash");
@@ -233,7 +252,7 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   await go("#nope?release=zzz&exp=zzz");
   ok(await evalJs("!!document.querySelector('.callout.warn[role=status]') && document.querySelector('[data-tab=overview]').getAttribute('aria-selected') === 'true'"), "unknown screen and data basis show a notice");
   await go("#replay?case=missing&step=99");
-  ok(await evalJs("/찾지 못해/.test(document.querySelector('#view').textContent) && document.querySelectorAll('.stepper li.on').length === 1"), "missing replay case shows a notice and a valid case");
+  ok(await evalJs("/찾지 못해/.test(document.querySelector('#view').textContent) && !!document.querySelector('.stepbody h3')"), "missing replay case shows a notice and a valid case");
   await go("#graph?gmode=repo&rtask=AAH-ZZZ");
   ok(await evalJs("/그래프가 없어/.test(document.querySelector('#view').textContent) && !!document.querySelector('.gsvg')"), "missing repository graph task shows a notice");
   // theme toggle
