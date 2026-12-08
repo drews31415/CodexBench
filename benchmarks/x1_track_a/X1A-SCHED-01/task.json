@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "task_id": "X1A-SCHED-01",
+  "repo_id": "X1-SCHED",
+  "task_family_id": "sched-cron-day-or-semantics",
+  "doc_state": "NORMAL",
+  "task": "cron 식의 날짜 규칙을 표준 cron과 맞춘다. (1) 일(day-of-month) 필드와 요일(day-of-week) 필드가 모두 제한된 경우, 날짜는 일 필드나 요일 필드 중 하나만 맞아도 일치한다(OR). 필드 글자가 \"*\"로 시작하면(\"*/2\" 포함) 그 필드는 제한되지 않은 것으로 보며, 이때는 지금처럼 두 필드가 모두 맞아야 한다. 예: \"0 9 1 * MON\"은 매월 1일과 모든 월요일 9시, \"0 0 */2 * MON\"은 홀수 날인 월요일. (2) 요일 필드에서 7은 일요일(0)과 같다. 범위와 단계에도 쓸 수 있다(\"5-7\"은 금·토·일). 요일 집합(CronExpr.weekdays)에는 0-6만 들어간다. (3) 날짜 규칙을 쓰는 모든 곳의 결과가 같아야 한다: CronExpr.matches, next_after, planner.occurrences, next_runs, runs_per_day, common_times, upcoming. (4) 바뀌지 않는 것: 분·시·월 필드, 이름(MON, JAN 등)과 매크로, 범위 밖 값의 CronSyntaxError(요일 8 이상 등), describe()의 형식.",
+  "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. cronexpr.py, planner.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
+  "allowed_change_paths": ["cronexpr.py", "planner.py"],
+  "approved_check_ids": ["X1A-SCHED-01-P-FUNC", "X1A-SCHED-01-P-REG"]
+}
