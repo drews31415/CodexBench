@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "task_id": "X1A-INDEX-01",
+  "repo_id": "X1-INDEX",
+  "task_family_id": "index-delete-update-consistency",
+  "doc_state": "NORMAL",
+  "task": "문서 삭제와 수정 뒤에도 색인 통계가 정확하게 한다. (1) InvertedIndex.remove(doc_id)와 update(doc) 뒤의 색인은 현재 문서들(저장소 순서)로 새로 만든 색인과 같아야 한다: 용어별 문서와 위치, df, 문서별 필드 길이, total_length와 avg_length, 어휘. snapshot.consistency_problems(index)는 빈 목록이다. (2) 어떤 문서에도 없는 용어는 어휘에서 사라진다. Postings.remove_doc 뒤 문서가 없는 PostingList는 지워지므로 Postings.terms(), in, len()에서 빠지고 get()은 None을 돌려준다. remove_doc의 반환값(바뀐 목록 수)은 지금과 같다. (3) update는 기존 문서의 이전 텍스트를 색인에서 빼고 새 텍스트를 넣는다. 저장소에서 문서의 자리(순서)는 유지된다. 알 수 없는 id의 update와 remove는 DocumentError를 일으키며 색인을 바꾸지 않는다. (4) 이 결과는 검색 점수, suggest.complete와 did_you_mean, stats()에 그대로 반영된다. (5) 바뀌지 않는 것: add와 중복 add의 DocumentError, 필드 길이의 정의(불용어를 뺀 토큰 수), 공개 메서드의 시그니처.",
+  "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. index.py, postings.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
+  "allowed_change_paths": ["index.py", "postings.py"],
+  "approved_check_ids": ["X1A-INDEX-01-P-FUNC", "X1A-INDEX-01-P-REG"],
+  "allowed_signature_changes": []
+}

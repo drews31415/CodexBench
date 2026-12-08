@@ -1,0 +1,2 @@
+# Task bytes are hashed and variant edits match exact text: keep LF on every checkout.
+* text eol=lf

@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "task_id": "X1A-INDEX-04",
+  "repo_id": "X1-INDEX",
+  "task_family_id": "index-field-boost-stable-paging",
+  "doc_state": "NORMAL",
+  "task": "필드 가중치를 실제로 적용하고 순위와 페이지를 결정적으로 만든다. (1) scoring.score_document(index, doc_id, terms, boosts)는 boosts가 None이면 DEFAULT_BOOSTS를, dict이면 그 dict의 필드별 가중치를 쓴다. dict에 없는 필드의 가중치는 1.0이다. 가중치는 0 이상의 int 또는 float여야 하며(bool 제외), 아니면 ValueError를 일으킨다. explain도 같은 가중치를 쓰고, explain의 필드별 total 합은 (소수 6자리 반올림 오차 안에서) 그 문서의 점수와 같다. (2) 순위는 점수 내림차순이고, 점수가 같으면 doc_id 오름차순(문자열 비교)이다. 점수 비교는 소수 9자리로 반올림한 값으로 한다. Hit.score는 반올림하지 않은 값이다. (3) Searcher.search의 page와 size는 1 이상의 int여야 하며 아니면 ValueError다. Results.total은 일치한 전체 문서 수, hits는 전체 순위의 해당 페이지 구간이다. 마지막 페이지 뒤의 page는 빈 hits를 돌려준다. 1페이지부터 pages까지 이어 붙이면 전체 순위가 빠짐·중복 없이 나온다. (4) 바뀌지 않는 것: DEFAULT_BOOSTS의 값, bm25·idf·field_score, 일치 판정(match, matches, count), Results.pages와 to_dict 형식, SearchEngine.search와 explain의 시그니처.",
+  "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. scoring.py, search.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
+  "allowed_change_paths": ["scoring.py", "search.py"],
+  "approved_check_ids": ["X1A-INDEX-04-P-FUNC", "X1A-INDEX-04-P-REG"],
+  "allowed_signature_changes": []
+}

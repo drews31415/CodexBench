@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "task_id": "X1A-ORDER-02",
+  "repo_id": "X1-ORDER",
+  "task_family_id": "order-cumulative-partial-refunds",
+  "doc_state": "NORMAL",
+  "task": "부분 환불을 누적 기준으로 계산하고 주문 상태에 반영한다. (1) RefundService.refund_line에서 한 청구서 줄(line)의 '누적 환불 기준액'은 round_money(line.total × 누적 환불 수량 / line.quantity)이다. 이번 환불액은 (이번 환불 후 누적 수량의 기준액) − (이번 환불 전 누적 수량의 기준액)이다. 그래서 한 줄의 모든 단위를 몇 번에 나눠 환불해도 그 줄 환불액의 합은 line.total과 정확히 같다. (2) 환불할 수 있는 주문 상태는 shipped와 partially_refunded이다(그 밖의 상태는 지금처럼 RefundError). 환불이 끝나면 청구서의 모든 줄의 모든 단위가 환불된 경우 주문 상태는 refunded, 아니면 partially_refunded가 된다. 환불할 때마다 OrderService의 상태 전이 규칙을 거쳐 Order.history에 (새 상태, 시각) 한 항목을 추가한다(partially_refunded가 이어져도 환불마다 추가). refunded 주문은 더 환불할 수 없다. (3) 그 밖의 규칙은 지금과 같다: 줄의 구매 수량을 넘는 환불은 RefundError, 환불액은 결제 원장(PaymentLedger.refund)에 기록, restock=True이면 재입고, 다른 주문 상태 전이(place, pay, ship, cancel)는 변하지 않는다.",
+  "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. refunds.py, orders.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
+  "allowed_change_paths": ["orders.py", "refunds.py"],
+  "approved_check_ids": ["X1A-ORDER-02-P-FUNC", "X1A-ORDER-02-P-REG"],
+  "allowed_signature_changes": []
+}
