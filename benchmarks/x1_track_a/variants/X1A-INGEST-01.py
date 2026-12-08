@@ -175,3 +175,38 @@ def logical_lines(text: str, delimiter: str = ","):
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-body-scanner',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): logical_lines(text, delimiter=\',\') scans the whole normalized body once with a four-state machine (field start, unquoted, quoted, just closed - so "" re-opens), ending a record only at a line break outside quotes and skipping blank/comment lines only at record starts; parse_csv parses each record with the same delimiter and its start line.',
+        "edits": [
+            ('csvparse.py',
+             'fields are kept (fields are trimmed later). Each row remembers the physical line it starts\non.\n',
+             'fields are kept (fields are trimmed later). A quoted field may hold line breaks (as ``\\\\n``);\neach row remembers the physical line it starts on.\n'),
+            ('csvparse.py',
+             '    """Every data row of ``text`` (header included), skipping blank and comment lines."""\n    return [Row(number, tuple(parse_line(line, delimiter, number))) for number, line in logical_lines(text)]\n',
+             '    """Every data row of ``text`` (header included), skipping blank and comment lines. A row\n    whose quoted field is still open at the end of the text is a ``ParseError`` at the line\n    where the row starts."""\n    return [Row(number, tuple(parse_line(record, delimiter, number)))\n            for number, record in logical_lines(text, delimiter)]\n'),
+            ('textutil.py',
+             'Blank lines and comment lines (first non-space character ``#``) carry no data.\n"""\n',
+             'Blank lines and comment lines (first non-space character ``#``) carry no data.\n\nA record may span several physical lines when a quoted field holds a line break. Whether a\nquote is open follows the CSV rules of ``csvparse``: a ``"`` that is the first character of a\nfield opens a quoted field, ``""`` inside it is one quote, and a ``"`` in the middle of an\nunquoted field is an ordinary character.\n"""\n'),
+            ('textutil.py',
+             'BOM = "\\ufeff"\n\n',
+             'BOM = "\\ufeff"\n\n# States of the record scanner.\n_FIELD_START, _UNQUOTED, _QUOTED, _CLOSED = range(4)\n\n'),
+            ('textutil.py',
+             'def logical_lines(text: str):\n    """Yield ``(line number, text)`` for each line that carries data (not blank, not a comment)."""\n    for number, line in physical_lines(text):\n        if is_blank(line) or is_comment(line):\n',
+             'def _step(state: int, char: str, delimiter: str) -> int:\n    """The scanner state after ``char`` (never a line break)."""\n    if state == _QUOTED:\n        return _CLOSED if char == \'"\' else _QUOTED\n    if state == _CLOSED and char == \'"\':\n        return _QUOTED  # ``""``: an escaped quote, the field is still open\n    if char == delimiter:\n        return _FIELD_START\n    if state == _FIELD_START and char == \'"\':\n        return _QUOTED\n    return _UNQUOTED\n\n\ndef logical_lines(text: str, delimiter: str = ","):\n    """Yield ``(start line number, record text)`` for each record that carries data.\n\n    A line break inside an open quoted field joins the next physical line to the record (as\n    one ``\\\\n``); blank and comment lines are skipped only where a record would start.\n    """\n    body = strip_bom(text).replace("\\r\\n", "\\n").replace("\\r", "\\n")\n    size = len(body)\n    position, line_no = 0, 1\n    while position < size:\n        end = body.find("\\n", position)\n        first_line = body[position:size if end < 0 else end]\n        if is_blank(first_line) or is_comment(first_line):\n            position, line_no = (size if end < 0 else end + 1), line_no + 1\n'),
+            ('textutil.py',
+             '        yield number, line\n',
+             '        start, start_line, state = position, line_no, _FIELD_START\n        index = position\n        while index < size:\n            char = body[index]\n            if char == "\\n":\n                if state != _QUOTED:\n                    break\n                line_no += 1\n            else:\n                state = _step(state, char, delimiter)\n            index += 1\n        yield start_line, body[start:index]\n        position, line_no = index + 1, line_no + 1\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

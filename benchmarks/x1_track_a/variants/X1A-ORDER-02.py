@@ -126,3 +126,50 @@ VARIANTS = [
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-record-refund',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): refund amounts are differences of a cumulative_basis(total, quantity, units) helper; shipped and partially_refunded orders are refundable, and OrderService.record_refund moves the order through TRANSITIONS (with a partially_refunded self-loop) to partially_refunded or refunded, one history entry per refund.',
+        "edits": [
+            ('orders.py',
+             'Refunds (see ``refunds``) do not change the order state.\n',
+             'Refunds (see ``refunds``) move a shipped order to ``partially_refunded`` (again on every\nfurther partial refund) and finally to ``refunded``, through ``record_refund``.\n'),
+            ('orders.py',
+             '    "shipped": set(),\n',
+             '    "shipped": {"partially_refunded", "refunded"},\n    "partially_refunded": {"partially_refunded", "refunded"},\n    "refunded": set(),\n'),
+            ('orders.py',
+             '}\n\n',
+             '}\nREFUNDABLE = ("shipped", "partially_refunded")\n\n'),
+            ('orders.py',
+             '\n    def cancel(self, order_id: str) -> Order:\n',
+             '\n    def record_refund(self, order_id: str, complete: bool) -> Order:\n        """After a refund: ``refunded`` when every unit is refunded, else ``partially_refunded``.\n\n        Each call adds one history entry, also when the order stays partially refunded.\n        """\n        order = self.get(order_id)\n        self._require(order, *REFUNDABLE)\n        self._move(order, "refunded" if complete else "partially_refunded")\n        return order\n\n    def cancel(self, order_id: str) -> Order:\n'),
+            ('refunds.py',
+             '``refund_line`` refunds ``quantity`` units of one invoice line of a shipped order: the\nmoney goes back through the payment ledger and the units are restocked. A line can be\nrefunded in several steps, but never more units than were bought.\n',
+             '``refund_line`` refunds ``quantity`` units of one invoice line of a shipped (or partially\nrefunded) order: the money goes back through the payment ledger and the units are\nrestocked. A line can be refunded in several steps, but never more units than were bought.\n\nAmounts are cumulative: after ``k`` of ``n`` units the line has paid back\n``round_money(total * k / n)`` in all, so the steps of a line always add up to its total.\n'),
+            ('refunds.py',
+             '    at: int\n\n',
+             '    at: int\n\n\ndef cumulative_basis(total, quantity: int, units: int) -> Decimal:\n    """What refunding ``units`` of a line of ``quantity`` units worth ``total`` pays back in all."""\n    return round_money(total * units / quantity)\n\n'),
+            ('refunds.py',
+             '        if order.status != "shipped":\n',
+             '        if order.status not in ("shipped", "partially_refunded"):\n'),
+            ('refunds.py',
+             '        if self.refunded_quantity(order_id, sku) + quantity > line.quantity:\n',
+             '        before = self.refunded_quantity(order_id, sku)\n        if before + quantity > line.quantity:\n'),
+            ('refunds.py',
+             '        amount = round_money(line.total * quantity / line.quantity)\n        self.ledger.refund(order_id, amount)\n',
+             '        amount = (cumulative_basis(line.total, line.quantity, before + quantity)\n                  - cumulative_basis(line.total, line.quantity, before))\n        if amount > 0:\n            self.ledger.refund(order_id, amount)\n'),
+            ('refunds.py',
+             '        self._refunds.append(refund)\n        return refund\n',
+             '        self._refunds.append(refund)\n        complete = all(self.refunded_quantity(order_id, item.sku) >= item.quantity for item in invoice.lines)\n        self.orders.record_refund(order_id, complete)\n        return refund\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

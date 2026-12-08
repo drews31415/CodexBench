@@ -156,3 +156,47 @@ VARIANTS = [
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-record-then-reserve',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): place validates the coupon, records its use and then reserves stock, withdrawing the use again on OutOfStock; pay records nothing; record_use refuses a duplicate order id and, through a _limit_error helper shared with validate, any use over max_uses or max_uses_per_customer.',
+        "edits": [
+            ('coupons.py',
+             'and ``uses_by`` count the recorded uses.\n',
+             'and ``uses_by`` count the recorded uses. ``record_use`` keeps the use limits itself: a use\nthat would go over ``max_uses`` or ``max_uses_per_customer`` is refused and not recorded.\n'),
+            ('coupons.py',
+             '\n    def validate(self, code: str, customer_id: str, subtotal, now: int) -> Coupon:\n',
+             '\n    def _limit_error(self, coupon: Coupon, customer_id: str) -> str | None:\n        """Why one more use of ``coupon`` by ``customer_id`` is not allowed, or None."""\n        if coupon.max_uses is not None and self.uses(coupon.code) >= coupon.max_uses:\n            return f"{coupon.code} is used up"\n        if (coupon.max_uses_per_customer is not None\n                and self.uses_by(coupon.code, customer_id) >= coupon.max_uses_per_customer):\n            return f"{coupon.code} already used by this customer"\n        return None\n\n    def validate(self, code: str, customer_id: str, subtotal, now: int) -> Coupon:\n'),
+            ('coupons.py',
+             '        if coupon.max_uses is not None and self.uses(coupon.code) >= coupon.max_uses:\n            raise InvalidCoupon(f"{coupon.code} is used up")\n        if (coupon.max_uses_per_customer is not None\n                and self.uses_by(coupon.code, customer_id) >= coupon.max_uses_per_customer):\n            raise InvalidCoupon(f"{coupon.code} already used by this customer")\n',
+             '        problem = self._limit_error(coupon, customer_id)\n        if problem is not None:\n            raise InvalidCoupon(problem)\n'),
+            ('coupons.py',
+             '            raise InvalidCoupon(f"order {order_id} already used a coupon")\n        self._uses[order_id] = (coupon.code, customer_id)\n',
+             '            raise InvalidCoupon(f"order {order_id} already used a coupon")\n        problem = self._limit_error(coupon, customer_id)\n        if problem is not None:\n            raise InvalidCoupon(problem)\n        self._uses[order_id] = (coupon.code, customer_id)\n'),
+            ('orders.py',
+             '* ``place`` checks the coupon against the merchandise subtotal and reserves stock for every\n  line (all or nothing).\n* ``pay`` records the coupon use. ``ship`` takes the reserved units out of stock.\n',
+             '* ``place`` checks the coupon against the merchandise subtotal, records the coupon use (so\n  placed, unpaid orders count toward the coupon limits) and reserves stock for every line\n  (all or nothing). When the stock is short the use is withdrawn again.\n* ``pay`` records nothing new. ``ship`` takes the reserved units out of stock.\n'),
+            ('orders.py',
+             'from order_errors import InvalidTransition, UnknownOrder\n',
+             'from order_errors import InvalidTransition, OutOfStock, UnknownOrder\n'),
+            ('orders.py',
+             '            raise InvalidTransition(f"{order_id} has no lines")\n        if order.coupon_code is not None:\n',
+             '            raise InvalidTransition(f"{order_id} has no lines")\n        holds_use = False\n        if order.coupon_code is not None:\n'),
+            ('orders.py',
+             '        self.inventory.reserve(order.order_id, dict(order.lines))\n',
+             '            self.coupons.record_use(order.coupon_code, order.customer_id, order.order_id)\n            holds_use = True\n        try:\n            self.inventory.reserve(order.order_id, dict(order.lines))\n        except OutOfStock:\n            if holds_use:\n                self.coupons.release_use(order.order_id)\n            raise\n'),
+            ('orders.py',
+             '        if order.coupon_code is not None:\n            self.coupons.record_use(order.coupon_code, order.customer_id, order.order_id)\n',
+             ''),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

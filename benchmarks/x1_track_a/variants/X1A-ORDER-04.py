@@ -159,3 +159,47 @@ def included_tax(gross, rate) -> Decimal:
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-tax-modes',
+        "kind": 'alternative',
+        "intent": "Independent (public-only session): tax.included_tax(gross, rate) added; build_invoice picks one of two mode records (tax on top or tax included) by region, each giving line (tax, total) and shipping tax; the exclusive mode keeps today's arithmetic exactly and the inclusive grand total is the line totals plus shipping.",
+        "edits": [
+            ('invoices.py',
+             'All tax is computed tax-exclusive (on top of the amounts).\n',
+             "Regions whose prices exclude tax add the tax on top of the amounts. Regions whose prices\ninclude tax (``prices_include_tax``) treat each line's taxable amount and the shipping charge\nas gross amounts: the tax is the part they contain and nothing is added to the totals.\n"),
+            ('invoices.py',
+             '\nfrom dataclasses import dataclass\n',
+             '\nfrom collections import namedtuple\nfrom dataclasses import dataclass\n'),
+            ('invoices.py',
+             'from tax import line_tax\n',
+             'from tax import included_tax, line_tax\n\n# How a region turns amounts into tax: ``line(net, taxable, rate) -> (tax, total)`` and\n# ``shipping(cost, rate) -> tax``; ``tax_on_top`` tells whether tax is added to the totals.\n_Mode = namedtuple("_Mode", "line shipping tax_on_top")\n\n\ndef _exclusive_line(net, taxable, rate) -> tuple:\n    tax = line_tax(net, rate)\n    return tax, taxable + tax\n\n\ndef _inclusive_line(net, taxable, rate) -> tuple:\n    return included_tax(taxable, rate), taxable\n\n\nEXCLUSIVE = _Mode(line=_exclusive_line, shipping=line_tax, tax_on_top=True)\nINCLUSIVE = _Mode(line=_inclusive_line, shipping=included_tax, tax_on_top=False)\n\n\ndef tax_mode(tax_table, region: str) -> _Mode:\n    return INCLUSIVE if tax_table.region(region).prices_include_tax else EXCLUSIVE\n'),
+            ('invoices.py',
+             '        shares = [ZERO for _ in priced]\n    lines = []\n',
+             '        shares = [ZERO for _ in priced]\n    mode = tax_mode(tax_table, order.region)\n    lines = []\n'),
+            ('invoices.py',
+             '        tax = line_tax(line.net, rate)\n',
+             '        tax, total = mode.line(line.net, taxable, rate)\n'),
+            ('invoices.py',
+             '                                 line.net, share, taxable, rate, tax, taxable + tax))\n',
+             '                                 line.net, share, taxable, rate, tax, total))\n'),
+            ('invoices.py',
+             '    shipping_tax = line_tax(shipping, tax_table.shipping_rate(order.region))\n',
+             '    shipping_tax = mode.shipping(shipping, tax_table.shipping_rate(order.region))\n'),
+            ('invoices.py',
+             '    grand_total = subtotal - discount + tax_total + shipping\n',
+             '    if mode.tax_on_top:\n        grand_total = subtotal - discount + tax_total + shipping\n    else:\n        grand_total = sum((line.total for line in lines), ZERO) + shipping\n'),
+            ('tax.py',
+             '    return round_money(to_decimal(net) * to_decimal(rate))\n',
+             '    return round_money(to_decimal(net) * to_decimal(rate))\n\n\ndef included_tax(gross, rate) -> Decimal:\n    """The tax contained in a gross (tax-inclusive) amount:\n    ``gross - round_money(gross / (1 + rate))``, in cents."""\n    gross = to_decimal(gross)\n    return round_money(gross - round_money(gross / (1 + to_decimal(rate))))\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

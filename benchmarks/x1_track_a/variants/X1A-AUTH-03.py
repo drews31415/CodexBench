@@ -118,3 +118,35 @@ def _derive(algorithm: str, password: str, salt: bytes, iterations: int) -> byte
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-hash-swap',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): sha1 added to the verifiable scheme table, needs_rehash only for another algorithm or fewer iterations; login upgrades through a compare-and-swap UserStore.upgrade_password_hash that never touches the token cut-off, recording password_rehashed before login.',
+        "edits": [
+            ('hashing.py',
+             '_DIGESTS = {"pbkdf2_sha256": "sha256"}\n',
+             '# Verifiable schemes -> hashlib digest name. Only ALGORITHM is used for new hashes;\n# the others are accepted at login and upgraded there.\n_DIGESTS = {"pbkdf2_sha256": "sha256", "pbkdf2_sha1": "sha1"}\nLEGACY_ALGORITHMS = frozenset(_DIGESTS) - {ALGORITHM}\n'),
+            ('hashing.py',
+             '        return algorithm != ALGORITHM or iterations != self.iterations\n',
+             '        if algorithm != ALGORITHM:\n            return True\n        # A stronger stored hash (more iterations than the policy) is left alone.\n        return iterations < self.iterations\n'),
+            ('sessions.py',
+             '        self.users.reset_failures(user.user_id)\n        token = self.tokens.issue(user, scopes)\n',
+             '        self.users.reset_failures(user.user_id)\n        self._upgrade_stored_hash(user, password)\n        token = self.tokens.issue(user, scopes)\n'),
+            ('sessions.py',
+             '        return token\n\n',
+             '        return token\n\n    def _upgrade_stored_hash(self, user, password: str) -> None:\n        """After a successful check, re-hash a hash weaker than the current policy."""\n        stored = user.password_hash\n        if not self.hasher.needs_rehash(stored):\n            return\n        if self.users.upgrade_password_hash(user.user_id, stored, self.hasher.hash(password)):\n            self.audit.record("password_rehashed", user.username)\n\n'),
+            ('users.py',
+             '\n    def record_failure(self, user_id: str, max_failures: int, lockout_seconds: int) -> bool:\n',
+             '\n    def upgrade_password_hash(self, user_id: str, expected: str, encoded: str) -> bool:\n        """Swap ``expected`` for ``encoded`` (same password, stronger hash). Tokens stay valid.\n\n        Return False and change nothing when the stored hash is no longer ``expected``.\n        """\n        user = self.get_by_id(user_id)\n        if user.password_hash != expected:\n            return False\n        user.password_hash = encoded\n        return True\n\n    def record_failure(self, user_id: str, max_failures: int, lockout_seconds: int) -> bool:\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

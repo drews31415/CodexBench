@@ -91,3 +91,41 @@ def parse(text: str) -> CronExpr:'''),
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-or-days',
+        "kind": 'alternative',
+        "intent": "Independent (public-only session): weekday field parsed over 0-7 and folded mod 7 (7 is Sunday in values, ranges and steps; 8 still rejected); day_matches uses OR when both day fields are restricted (neither starts with '*'), AND otherwise; planner delegates its date rule to CronExpr.day_matches.",
+        "edits": [
+            ('cronexpr.py',
+             'numbering 0-6 with Sunday as 0. Macros such as ``@daily`` expand to five fields.\n',
+             'numbering 0-6 with Sunday as 0; 7 is accepted as another name for Sunday (also in ranges and\nsteps). Macros such as ``@daily`` expand to five fields.\n'),
+            ('cronexpr.py',
+             '``CronExpr.day_matches``: the day of the month is in the day field and the weekday is in\nthe weekday field.\n',
+             '``CronExpr.day_matches``. As in standard cron, when both the day field and the weekday field\nare restricted a date needs to satisfy only one of them; a field whose text starts with\n``*`` (``*/2`` too) is unrestricted, and then the date must satisfy both.\n'),
+            ('cronexpr.py',
+             '\ndef _compress(values) -> str:\n',
+             '\ndef parse_weekdays(text: str) -> frozenset:\n    """The weekday field: values 0-7, with 7 folded onto Sunday (0)."""\n    return frozenset(value % 7 for value in parse_field(text, 0, 7, DAY_NAMES))\n\n\ndef _compress(values) -> str:\n'),
+            ('cronexpr.py',
+             '        return day.day in self.days and cron_weekday(day) in self.weekdays\n',
+             '        by_day = day.day in self.days\n        by_weekday = cron_weekday(day) in self.weekdays\n        if self.day_star or self.weekday_star:\n            return by_day and by_weekday\n        return by_day or by_weekday\n'),
+            ('cronexpr.py',
+             '        weekdays=parse_field(parts[4], 0, 6, DAY_NAMES),\n',
+             '        weekdays=parse_weekdays(parts[4]),\n'),
+            ('planner.py',
+             'from timeutil import cron_weekday, iter_days\n',
+             'from timeutil import iter_days\n'),
+            ('planner.py',
+             '    return day.month in expr.months and day.day in expr.days and cron_weekday(day) in expr.weekdays\n',
+             '    """The month field, then the expression\'s own date rule (one rule for every caller)."""\n    return day.month in expr.months and expr.day_matches(day)\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

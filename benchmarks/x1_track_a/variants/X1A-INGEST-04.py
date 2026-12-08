@@ -145,3 +145,53 @@ VARIANTS = [
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-rollback-mark',
+        "kind": 'alternative',
+        "intent": "Independent (public-only session): RejectingSink writes as it goes and rolls records back to the batch's start mark before recording the refusal; the pipeline keeps a parallel list of line numbers and, on SinkError only, retries the batch one record at a time, counting accepted or rejected with a 'rejected by sink' issue per refused line.",
+        "edits": [
+            ('pipeline.py',
+             'from normalize import normalize_record\nfrom report import Report\n',
+             'from normalize import normalize_record\nfrom ingest_errors import SinkError\nfrom report import Report\n'),
+            ('pipeline.py',
+             '        batch: list[dict] = []\n        for row in rows:\n',
+             '        batch: list[dict] = []\n        lines: list[int] = []\n        for row in rows:\n'),
+            ('pipeline.py',
+             '            batch.append(record)\n            if len(batch) >= self.batch_size:\n',
+             '            batch.append(record)\n            lines.append(row.line_no)\n            if len(batch) >= self.batch_size:\n'),
+            ('pipeline.py',
+             '                self._flush(batch, report)\n                batch = []\n',
+             '                self._flush(batch, report, lines)\n                batch, lines = [], []\n'),
+            ('pipeline.py',
+             '            self._flush(batch, report)\n',
+             '            self._flush(batch, report, lines)\n'),
+            ('pipeline.py',
+             '    def _flush(self, batch: list[dict], report: Report) -> None:\n        self.sink.write_batch(batch)\n',
+             '    def _flush(self, batch: list[dict], report: Report, lines=()) -> None:\n        try:\n            self.sink.write_batch(batch)\n        except SinkError:\n            self._write_each(batch, report, list(lines))\n            return\n'),
+            ('pipeline.py',
+             '        report.accepted += len(batch)\n\n',
+             '        report.accepted += len(batch)\n\n    def _write_each(self, batch: list[dict], report: Report, lines: list[int]) -> None:\n        """After a refused batch: write its records one at a time, in input order."""\n        for position, record in enumerate(batch):\n            line = lines[position] if position < len(lines) else 0\n            try:\n                self.sink.write_batch([record])\n            except SinkError:\n                report.add_rejected(Issue(line, None, "rejected by sink"))\n                continue\n            report.accepted += 1\n\n'),
+            ('sinks.py',
+             'for a database constraint) by raising ``SinkError``.\n',
+             'for a database constraint) by raising ``SinkError``. A refused batch is rolled back: none of\nits records stays in ``records``.\n'),
+            ('sinks.py',
+             '        written = 0\n',
+             '        mark = len(self.records)\n'),
+            ('sinks.py',
+             '            if self._reject(record):\n                self.refused.append(len(records))\n',
+             '            if self._reject(record):\n                del self.records[mark:]  # roll back what this batch already wrote\n                self.refused.append(len(records))\n'),
+            ('sinks.py',
+             '            written += 1\n        self.batches.append(written)\n',
+             '        self.batches.append(len(records))\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

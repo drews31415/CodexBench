@@ -175,3 +175,72 @@ def to_int(value) -> int:'''),
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-typed-path-order',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): env_entries keeps variable-name order (describe_env pairing unchanged) but yields int index parts; apply_env sorts by a typed path key (indexes numeric, before names), coerces through the exact or * schema field and re-raises CoercionError with the variable name; to_bool is a trimmed, case-folded word table.',
+        "edits": [
+            ('coerce.py',
+             'TRUE_WORDS = ("true",)\nFALSE_WORDS = ("false",)\n',
+             'TRUE_WORDS = ("true", "yes", "on", "1")\nFALSE_WORDS = ("false", "no", "off", "0")\n# Word -> value, looked up after trimming and case folding.\n_BOOL_TABLE = {**{word: True for word in TRUE_WORDS}, **{word: False for word in FALSE_WORDS}}\n'),
+            ('coerce.py',
+             '    text = str(value).strip()\n    if text in TRUE_WORDS:\n        return True\n    if text in FALSE_WORDS:\n        return False\n    raise CoercionError(f"not a boolean: {value!r}")\n',
+             '    try:\n        return _BOOL_TABLE[str(value).strip().casefold()]\n    except KeyError:\n        raise CoercionError(f"not a boolean: {value!r}") from None\n'),
+            ('envmap.py',
+             'lowercased). Variables are applied in name order.\n',
+             'lowercased). A part made only of digits is a list index (an int), as in ``paths``.\n\n``apply_env`` applies the variables in path order, comparing index parts as numbers\n(``items.2`` before ``items.10``), and converts each text to the schema kind of its path.\n'),
+            ('envmap.py',
+             'from conf_errors import ConfError\n',
+             'from coerce import coerce\nfrom conf_errors import CoercionError, ConfError\n'),
+            ('envmap.py',
+             'def env_entries(env: dict, prefix: str = "APP") -> list[tuple[tuple, str]]:\n    """``(path parts, text)`` for every variable with the prefix, in variable-name order."""\n',
+             'def _part(text: str):\n    lowered = text.lower()\n    return int(lowered) if lowered.isascii() and lowered.isdigit() else lowered\n\n\ndef _variables(env: dict, prefix: str) -> list[tuple[str, tuple, str]]:\n    """``(variable name, path parts, text)`` in variable-name order."""\n'),
+            ('envmap.py',
+             '    entries = []\n',
+             '    found = []\n'),
+            ('envmap.py',
+             '        entries.append((tuple(part.lower() for part in parts), env[name]))\n    return entries\n',
+             '        found.append((name, tuple(_part(part) for part in parts), env[name]))\n    return found\n\n\ndef env_entries(env: dict, prefix: str = "APP") -> list[tuple[tuple, str]]:\n    """``(path parts, text)`` for every variable with the prefix, in variable-name order."""\n    return [(parts, text) for _, parts, text in _variables(env, prefix)]\n\n\ndef path_order(parts: tuple) -> tuple:\n    """Sort key of a path: index parts compare as numbers and come before names."""\n    return tuple((0, part, "") if isinstance(part, int) else (1, 0, part) for part in parts)\n'),
+            ('envmap.py',
+             '    """A copy of ``tree`` with the variables applied."""\n',
+             '    """A copy of ``tree`` with the variables applied, in path order, typed by ``schema``."""\n'),
+            ('envmap.py',
+             '    for parts, text in env_entries(env, prefix):\n        set_path(result, parts, text)\n',
+             '    for name, parts, text in sorted(_variables(env, prefix), key=lambda row: path_order(row[1])):\n        field = schema.field(parts) if schema is not None else None\n        value = text\n        if field is not None:\n            try:\n                value = coerce(field.kind, text)\n            except CoercionError as exc:\n                raise CoercionError(f"{name}: {exc}") from None\n        set_path(result, parts, value)\n'),
+        ],
+    },
+    {
+        "name": 'partial-independent-length-order',
+        "kind": 'partial',
+        "intent": 'Independent (public-only session) partial: typing, index parts, bool words and the variable name in errors are done, but variables are ordered by name length then name instead of path order with numeric index comparison, so e.g. LIST__1__NAME is applied before LIST__0__LONGNAME and raises index past the end (spec item 3 unmet).',
+        "edits": [
+            ('coerce.py',
+             'TRUE_WORDS = ("true",)\nFALSE_WORDS = ("false",)\n',
+             'TRUE_WORDS = ("true", "yes", "on", "1")\nFALSE_WORDS = ("false", "no", "off", "0")\n'),
+            ('coerce.py',
+             '        return value\n    text = str(value).strip()\n    if text in TRUE_WORDS:\n',
+             '        return value\n    text = str(value).strip().lower()\n    if text in TRUE_WORDS:\n'),
+            ('envmap.py',
+             'from conf_errors import ConfError\n',
+             'from coerce import coerce\nfrom conf_errors import CoercionError, ConfError\n'),
+            ('envmap.py',
+             '        entries.append((tuple(part.lower() for part in parts), env[name]))\n',
+             '        entries.append((tuple(int(part) if part.isdigit() else part.lower() for part in parts), env[name]))\n'),
+            ('envmap.py',
+             '    """A copy of ``tree`` with the variables applied."""\n',
+             '    """A copy of ``tree`` with the variables applied (shorter names first, so items.2\n    comes before items.10), converted to the schema kind when there is a field."""\n'),
+            ('envmap.py',
+             '    for parts, text in env_entries(env, prefix):\n',
+             '    start = prefix + SEPARATOR\n    names = sorted((name for name in env if name.startswith(start)), key=lambda name: (len(name), name))\n    for name in names:\n        (parts, text), = env_entries({name: env[name]}, prefix)\n        field = schema.field(parts) if schema is not None else None\n        if field is not None:\n            try:\n                text = coerce(field.kind, text)\n            except CoercionError as exc:\n                raise CoercionError(f"{name}: {exc}") from None\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]
