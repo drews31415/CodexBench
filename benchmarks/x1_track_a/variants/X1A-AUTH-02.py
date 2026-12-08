@@ -103,3 +103,41 @@ def _username_key(text: str) -> str:
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-fold-pipeline',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): a separate fold_unicode step pipeline (NFKC, casefold, strip) behind normalize_username while the shared fold stays for e-mail domains; AuditLog files and queries events through an injectable subject_key that falls back to the raw value for non-names.',
+        "edits": [
+            ('audit.py',
+             'from dataclasses import dataclass, field\n\n',
+             'from dataclasses import dataclass, field\n\nfrom auth_errors import InvalidUsername\nfrom identity import normalize_username\n\n\ndef _subject_key(username):\n    """The normalized username an event is filed under; non-names are kept as given."""\n    try:\n        return normalize_username(username)\n    except InvalidUsername:\n        return username\n\n'),
+            ('audit.py',
+             'class AuditLog:\n    def __init__(self, clock):\n',
+             'class AuditLog:\n    subject_key = staticmethod(_subject_key)\n\n    def __init__(self, clock):\n'),
+            ('audit.py',
+             '        self._events.append(AuditEvent(seq, self._clock.now(), event, username, dict(sorted(details.items()))))\n',
+             '        subject = self.subject_key(username)\n        self._events.append(AuditEvent(seq, self._clock.now(), event, subject, dict(sorted(details.items()))))\n'),
+            ('audit.py',
+             '        """Events about ``username``, in order."""\n        return [e for e in self._events if e.username == username]\n',
+             '        """Events about ``username`` (compared in normalized form), in order."""\n        subject = self.subject_key(username)\n        return [e for e in self._events if e.username == subject]\n'),
+            ('identity.py',
+             'import re\n\n',
+             'import re\nimport unicodedata\n\n'),
+            ('identity.py',
+             '\ndef normalize_username(name: str) -> str:\n',
+             '\n# Username folding, applied in this order. E-mail domains keep using ``fold`` above.\n_USERNAME_STEPS = (\n    lambda text: unicodedata.normalize("NFKC", text),\n    str.casefold,\n    str.strip,\n)\n\n\ndef fold_unicode(text: str) -> str:\n    """NFKC, then full case folding, then surrounding whitespace removed."""\n    for step in _USERNAME_STEPS:\n        text = step(text)\n    return text\n\n\ndef normalize_username(name: str) -> str:\n'),
+            ('identity.py',
+             '    return fold(name)\n',
+             '    return fold_unicode(name)\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

@@ -111,3 +111,44 @@ VARIANTS = [
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-fraction-cents',
+        "kind": 'alternative',
+        "intent": "Independent (public-only session): allocate works in integer cents with exact fractions.Fraction shares (floor first, leftover cents to the largest fractional parts, earlier on ties, sign applied afterwards); build_invoice taxes each line's taxable amount and sums order_discount_total, tax_total and grand_total from the lines plus shipping and shipping tax.",
+        "edits": [
+            ('invoices.py',
+             'All tax is computed tax-exclusive (on top of the amounts).\n',
+             "All tax is computed tax-exclusive (on top of the amounts), on the taxable amount of each\nline, that is after the line's share of the coupon. The invoice totals are sums of the lines.\n"),
+            ('invoices.py',
+             '        tax = line_tax(line.net, rate)\n',
+             '        tax = line_tax(taxable, rate)\n'),
+            ('invoices.py',
+             '    shipping_tax = line_tax(shipping, tax_table.shipping_rate(order.region))\n    tax_total = sum((line.tax for line in lines), ZERO) + shipping_tax\n',
+             '    shipping_tax = line_tax(shipping, tax_table.shipping_rate(order.region))\n    discount_total = sum((line.order_discount for line in lines), ZERO)\n    tax_total = sum((line.tax for line in lines), ZERO) + shipping_tax\n'),
+            ('invoices.py',
+             '    grand_total = subtotal - discount + tax_total + shipping\n    return Invoice(order.order_id, order.region, order.coupon_code, tuple(lines), subtotal, discount, shipping,\n                   shipping_tax, tax_total, grand_total)\n',
+             '    grand_total = sum((line.total for line in lines), ZERO) + shipping + shipping_tax\n    return Invoice(order.order_id, order.region, order.coupon_code, tuple(lines), subtotal, discount_total,\n                   shipping, shipping_tax, tax_total, grand_total)\n'),
+            ('money.py',
+             'from decimal import ROUND_HALF_UP, Decimal, InvalidOperation\n\n',
+             'from decimal import ROUND_HALF_UP, Decimal, InvalidOperation\nfrom fractions import Fraction\n\n'),
+            ('money.py',
+             '    """Split ``amount`` in proportion to ``weights``; one rounded share per weight, in order.\n',
+             '    """Split ``amount`` in proportion to ``weights``; one cent share per weight, in order.\n'),
+            ('money.py',
+             '    Weights must be non-negative and at least one must be positive. An empty weight list\n    gives an empty result.\n',
+             '    The shares always add up to ``round_money(amount)``: every weight first gets the floor of\n    its exact share (in cents, computed with fractions, so nothing is rounded early), then the\n    cents left over go one each to the largest fractional parts, earlier entries first on\n    ties. A negative amount gives the negated split of its absolute value. Weights must be\n    non-negative and at least one must be positive. An empty weight list gives an empty result.\n'),
+            ('money.py',
+             '    amount = round_money(amount)\n    return [round_money(amount * w / total) for w in weights]\n',
+             '    cents = int(round_money(amount) / CENT)\n    sign, cents = (-1 if cents < 0 else 1), abs(cents)\n    exact = [Fraction(cents) * Fraction(w) / Fraction(total) for w in weights]\n    shares = [int(share) for share in exact]  # floor: every share is non-negative\n    leftover = cents - sum(shares)\n    by_remainder = sorted(range(len(exact)), key=lambda index: (-(exact[index] - shares[index]), index))\n    for index in by_remainder[:leftover]:\n        shares[index] += 1\n    return [Decimal(sign * share) * CENT for share in shares]\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

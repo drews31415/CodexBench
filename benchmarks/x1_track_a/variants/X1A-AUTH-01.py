@@ -157,3 +157,47 @@ class TokenService:'''),
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-issued-ledger',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): UserStore notifies credential listeners only when the role set or password really changes; TokenService keeps a server-side ledger of issued jti per subject and SessionManager revokes every jti issued so far, so same-second ordering needs no new claim.',
+        "edits": [
+            ('sessions.py',
+             '        self._revoked: set[str] = set()\n\n',
+             '        self._revoked: set[str] = set()\n        register = getattr(users, "add_credentials_listener", None)\n        if register is not None:\n            register(self._revoke_issued_tokens)\n\n    def _revoke_issued_tokens(self, user_id: str) -> None:\n        """Roles or password changed: every token issued to the user so far is revoked."""\n        issued = getattr(self.tokens, "issued_for", None)\n        if issued is not None:\n            self._revoked.update(issued(user_id))\n\n'),
+            ('tokens.py',
+             '        self.ttl_seconds = ttl_seconds\n\n',
+             '        self.ttl_seconds = ttl_seconds\n        self._issued: dict[str, list[str]] = {}\n\n'),
+            ('tokens.py',
+             '        signing_input = b64url_encode(canonical_json(HEADER)) + "." + b64url_encode(canonical_json(claims))\n        return signing_input + "." + self._sign(signing_input)\n',
+             '        signing_input = b64url_encode(canonical_json(HEADER)) + "." + b64url_encode(canonical_json(claims))\n        self._issued.setdefault(claims["sub"], []).append(claims["jti"])\n        return signing_input + "." + self._sign(signing_input)\n'),
+            ('tokens.py',
+             '        return signing_input + "." + self._sign(signing_input)\n\n',
+             '        return signing_input + "." + self._sign(signing_input)\n\n    def issued_for(self, subject: str) -> list[str]:\n        """Token ids issued so far for ``subject``, oldest first."""\n        return list(self._issued.get(subject, ()))\n\n'),
+            ('users.py',
+             '        self._next_id = 1\n\n',
+             '        self._next_id = 1\n        self._credential_listeners = []\n\n    def add_credentials_listener(self, callback) -> None:\n        """Call ``callback(user_id)`` whenever a user\'s roles or password really change."""\n        self._credential_listeners.append(callback)\n\n    def _credentials_changed(self, user: User) -> None:\n        user.tokens_valid_after = self._clock.now()\n        for callback in list(self._credential_listeners):\n            callback(user.user_id)\n\n'),
+            ('users.py',
+             '        user.roles = set(roles)\n',
+             '        replacement = set(roles)\n        changed = replacement != user.roles\n        user.roles = replacement\n        if changed:\n            self._credentials_changed(user)\n'),
+            ('users.py',
+             '        user.roles.add(role)\n',
+             '        if role not in user.roles:\n            user.roles.add(role)\n            self._credentials_changed(user)\n'),
+            ('users.py',
+             '        user.roles.discard(role)\n',
+             '        if role in user.roles:\n            user.roles.discard(role)\n            self._credentials_changed(user)\n'),
+            ('users.py',
+             '        user.password_hash = encoded\n        user.tokens_valid_after = self._clock.now()\n\n',
+             '        user.password_hash = encoded\n        self._credentials_changed(user)\n\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

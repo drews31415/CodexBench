@@ -165,3 +165,41 @@ class Query:'''),
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-phrase-tuple',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): analyze keeps tokenize positions; query phrases are a Phrase tuple subclass carrying word offsets relative to the first kept term, so describe/score_terms/reasons see plain term tuples unchanged while the searcher checks start + offset per term.',
+        "edits": [
+            ('query_parser.py',
+             '* ``"several words"`` - a phrase: the terms must appear next to each other in one field;\n',
+             '* ``"several words"`` - a phrase: in one field, the non-stopword terms must appear at the\n  same word distances from each other as in the phrase (any word may fill a stopword\'s place);\n'),
+            ('query_parser.py',
+             'from tokenizer import STOPWORDS, analyze, terms\n\n',
+             'from tokenizer import STOPWORDS, analyze, terms\n\n\nclass Phrase(tuple):\n    """The non-stopword terms of a quoted phrase, as a tuple of terms (so it reads, prints\n    and compares like one), plus ``offsets``: each term\'s word distance from the first."""\n\n    def __new__(cls, terms, offsets=None):\n        phrase = super().__new__(cls, terms)\n        phrase.offsets = tuple(range(len(phrase))) if offsets is None else tuple(offsets)\n        if len(phrase.offsets) != len(phrase):\n            raise ValueError("one offset per phrase term")\n        return phrase\n\n'),
+            ('query_parser.py',
+             '    """The terms of a quoted phrase."""\n    return tuple(token.term for token in analyze(text, stopwords))\n',
+             '    """The terms of a quoted phrase (a ``Phrase`` that also knows their word offsets)."""\n    tokens = analyze(text, stopwords)\n    first = tokens[0].position if tokens else 0\n    return Phrase([token.term for token in tokens], [token.position - first for token in tokens])\n'),
+            ('search.py',
+             '        others = [set(plist.positions(doc_id)) for plist in lists[1:]]\n        return any(all(start + offset in positions for offset, positions in enumerate(others, start=1))\n',
+             '        offsets = getattr(phrase, "offsets", tuple(range(len(phrase))))\n        others = [(offset, set(plist.positions(doc_id))) for offset, plist in zip(offsets[1:], lists[1:])]\n        return any(all(start + offset in positions for offset, positions in others)\n'),
+            ('tokenizer.py',
+             'original text. ``analyze`` drops stopwords and numbers the remaining tokens 0, 1, 2, ...\nThe length of a field is the number of tokens ``analyze`` returns.\n',
+             'original text. ``analyze`` drops stopwords; the remaining tokens keep their word positions,\nso the gaps where stopwords were stay visible to phrase matching. The length of a field is\nthe number of tokens ``analyze`` returns.\n'),
+            ('tokenizer.py',
+             'from dataclasses import dataclass, replace\n',
+             'from dataclasses import dataclass\n'),
+            ('tokenizer.py',
+             '    """Tokens without stopwords."""\n    kept = [token for token in tokenize(text) if token.term not in stopwords]\n    return [replace(token, position=index) for index, token in enumerate(kept)]\n',
+             '    """Tokens without stopwords, each keeping its ``tokenize`` position."""\n    return [token for token in tokenize(text) if token.term not in stopwords]\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

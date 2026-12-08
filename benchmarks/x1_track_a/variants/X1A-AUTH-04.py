@@ -153,3 +153,41 @@ VARIANTS = [
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-single-pass-dfs',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): Policy.is_allowed makes one pass over all rules, ending at the first matching deny and only remembering a matching allow; RoleRegistry.extend runs a three-colour DFS over a trial copy of the whole inheritance graph and raises RoleCycleError before storing anything.',
+        "edits": [
+            ('policy.py',
+             'OWN_SUFFIX = ":own"\n\n',
+             'OWN_SUFFIX = ":own"\nDENY_PREFIX = "!"\n\n'),
+            ('policy.py',
+             '        owner = _owner_of(resource)\n        for pattern in sorted(granted):\n',
+             '        owner = _owner_of(resource)\n        allowed = False\n        # One pass over every rule: a matching deny ends the decision at once, a matching\n        # allow is only remembered, because a deny found later still wins.\n        for pattern in sorted(granted):\n'),
+            ('policy.py',
+             '        for pattern in sorted(granted):\n            if pattern.endswith(OWN_SUFFIX):\n',
+             '        for pattern in sorted(granted):\n            if pattern.startswith(DENY_PREFIX):\n                if matches(pattern[len(DENY_PREFIX):], permission):\n                    return False\n                continue\n            if allowed:\n                continue\n            if pattern.endswith(OWN_SUFFIX):\n'),
+            ('policy.py',
+             '                if owner is not None and owner == user.user_id and matches(base, permission):\n                    return True\n',
+             '                allowed = owner is not None and owner == user.user_id and matches(base, permission)\n'),
+            ('policy.py',
+             '            if matches(pattern, permission):\n                return True\n        return False\n',
+             '            allowed = matches(pattern, permission)\n        return allowed\n'),
+            ('roles.py',
+             'from auth_errors import UnknownRole\n',
+             'from auth_errors import RoleCycleError, UnknownRole\n\n\ndef _find_cycle(graph: dict) -> list | None:\n    """A cycle in ``graph`` (name -> inherited names) as a list of names, or None.\n\n    Iterative three-colour depth-first search, started from every name in sorted order.\n    """\n    state: dict[str, int] = {}  # 1 = on the current path, 2 = finished\n    for start in sorted(graph):\n        if state.get(start):\n            continue\n        path = [start]\n        state[start] = 1\n        iterators = [iter(graph.get(start, ()))]\n        while iterators:\n            child = next(iterators[-1], None)\n            if child is None:\n                iterators.pop()\n                state[path.pop()] = 2\n                continue\n            if state.get(child) == 1:\n                return path[path.index(child):] + [child]\n            if not state.get(child):\n                state[child] = 1\n                path.append(child)\n                iterators.append(iter(graph.get(child, ())))\n    return None\n'),
+            ('roles.py',
+             '        merged = tuple(dict.fromkeys(role.inherits + tuple(inherits)))\n        updated = Role(role.name, role.permissions, merged)\n',
+             '        merged = tuple(dict.fromkeys(role.inherits + tuple(inherits)))\n        trial = {other: existing.inherits for other, existing in self._roles.items()}\n        trial[name] = merged\n        cycle = _find_cycle(trial)\n        if cycle is not None:\n            raise RoleCycleError(" -> ".join(cycle))\n        updated = Role(role.name, role.permissions, merged)\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

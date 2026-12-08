@@ -198,3 +198,50 @@ VARIANTS = [
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-slot-rescan',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): RunQueue.pop_slot takes every request of the earliest due time; slot_order rescans the name-sorted slot and takes the first request with no upstream left in it; upstream checks use History.find (an index of the latest record per job and scheduled time) and need a success at the same time; detail is the first such upstream in after order.',
+        "edits": [
+            ('history.py',
+             '        self._records: list[RunRecord] = []\n\n',
+             '        self._records: list[RunRecord] = []\n        self._latest_by_slot: dict[tuple[str, datetime], RunRecord] = {}\n\n'),
+            ('history.py',
+             '        self._records.append(record)\n        return record\n',
+             '        self._records.append(record)\n        self._latest_by_slot[(record.job, record.scheduled_for)] = record\n        return record\n'),
+            ('history.py',
+             '        return record\n\n',
+             '        return record\n\n    def find(self, name: str, scheduled_for: datetime) -> RunRecord | None:\n        """The most recently added record of a job for one scheduled time; ``None`` without one."""\n        return self._latest_by_slot.get((name, scheduled_for))\n\n'),
+            ('runqueue.py',
+             '\n    def pending(self, job_name: str | None = None) -> list[RunRequest]:\n',
+             '\n    def pop_slot(self, now: datetime) -> list[RunRequest]:\n        """Every request at the earliest queued time, if that time is at or before ``now``.\n\n        The requests are removed and returned in queue order; ``[]`` when nothing is due.\n        """\n        if not self._heap or self._heap[0][0] > now:\n            return []\n        moment = self._heap[0][0]\n        slot = []\n        while self._heap and self._heap[0][0] == moment:\n            slot.append(heapq.heappop(self._heap)[3])\n        return slot\n\n    def pending(self, job_name: str | None = None) -> list[RunRequest]:\n'),
+            ('scheduler.py',
+             'queued requests that are due, ordered by scheduled time and then job name. Processing a\nrequest checks, in this order: the job still exists (else the request is dropped), the\nblackout windows, the upstream jobs, and then hands the request to the executor.\n',
+             'queued requests that are due, one scheduled time at a time. Within a time the next request\nis the first, in job name order, of those whose upstream jobs have no unprocessed request at\nthat time (see ``slot_order``). Processing a request checks, in this order: the job still\nexists (else the request is dropped), the blackout windows, the upstream jobs (each needs a\n``success`` record for the same scheduled time), and then hands the request to the executor.\n'),
+            ('scheduler.py',
+             'from timeutil import as_time\n\n',
+             'from timeutil import as_time\n\n\ndef slot_order(requests, upstreams_of) -> list:\n    """Order the requests of one scheduled time.\n\n    Repeatedly take, scanning in job name order, the first request whose job has no upstream\n    among the requests not taken yet. ``upstreams_of(name)`` gives a job\'s upstream names.\n    """\n    waiting = sorted(requests, key=lambda request: request.job_name)\n    ordered = []\n    while waiting:\n        names = [request.job_name for request in waiting]\n        pick = next((index for index, request in enumerate(waiting)\n                     if not any(up in names for up in upstreams_of(request.job_name))), 0)\n        ordered.append(waiting.pop(pick))\n    return ordered\n\n'),
+            ('scheduler.py',
+             '            request = self.queue.pop_due(now)\n            if request is None:\n',
+             '            slot = self.queue.pop_slot(now)\n            if not slot:\n'),
+            ('scheduler.py',
+             '            record = self._process(request)\n            if record is not None:\n                produced.append(record)\n',
+             '            for request in slot_order(slot, self._upstreams_of):\n                record = self._process(request)\n                if record is not None:\n                    produced.append(record)\n'),
+            ('scheduler.py',
+             '        return produced\n\n',
+             '        return produced\n\n    def _upstreams_of(self, name: str) -> tuple:\n        return self.registry.get(name).after if name in self.registry else ()\n\n'),
+            ('scheduler.py',
+             '            last = self.history.last(upstream)\n            if last is None or last.status != SUCCESS:\n',
+             '            same_time = self.history.find(upstream, request.scheduled_for)\n            if same_time is None or same_time.status != SUCCESS:\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]

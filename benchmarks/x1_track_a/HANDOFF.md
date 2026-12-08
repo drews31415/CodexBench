@@ -167,3 +167,38 @@ $out  = "$repo\results\x1"
   - INGEST-03: issue order;
   - CONF-01 vs the Main family `preview-policy-layer-precedence`: both involve layered precedence, and BQ12 compares only family IDs.
 - **Independence.** The authoring session wrote the tasks and all the variants. AMD-02 may want a non-author to re-derive at least one alternative per task before the freeze.
+
+## Independent alternatives for gate v2 (public-only session, 2026-12-08)
+
+Gate v2 no longer counts the reference alternative, so each task needed one more independent
+alternative. A separate Claude Code session wrote them. It saw public material only: each
+task's `task.json`, the public base repo and its public checks, plus the loader code in
+`preflight.py` and `build.py`. It did not open the existing `variants/*.py` entries, any kit,
+`curator_tests`, the per-task notes in this file, or anything under `results/`.
+
+- Placement: each `variants/X1A-*.py` file got a block appended at its end
+  (`_PUBLIC_ONLY_SESSION_VARIANTS`, then `VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]`).
+  The block was appended without reading the file. The loader is unchanged, and so is the
+  reference (`alternatives[0]`).
+- 24 alternatives, one per task, all named `alt-independent-*`. Each uses its own approach,
+  edits allowed paths only, keeps public signatures (only the listed INGEST-01 allowance), and
+  passes the public checks.
+- 3 partial fixes that pass the public checks but leave part of the spec unmet:
+  - CONF-04 `partial-independent-length-order`: env variables are applied by name length,
+    not by path order.
+  - INDEX-01 `partial-independent-stale-shared-terms`: an update keeps stale positions for
+    terms that stay in the document.
+  - SCHED-03 `partial-independent-invalid-minutes-keep-lock`: when a command returns invalid
+    minutes, its lock is never released.
+  Before this, no partial of these three tasks passed the public checks; now 1 of 4 does.
+- `python -m benchmarks.x1_track_a.preflight` (local-subprocess): **PASS 24/24**, every task
+  `alternatives=3`.
+- New variants manifest sha256: `4f38ad60a8d009a98eed1e99f68fcc8ec49f53ec7ba24fc1691cf31a28f5f06a`
+  (replaces `a1744ce9...` above). The Docker preflight and the curator run were not re-run in
+  this session.
+- `pytest tests/unit tests/contract`: 204 passed, 8 failed. The 8 failures are in
+  `test_dev06_checks.py`, `test_dev06_live_source.py` and `test_dev_snapshot_checks.py`
+  ("public inputs no longer match the draft"). They fail the same way on a clean checkout of
+  `9c0e8bb` with the system `core.autocrlf=true`, and pass on an LF-only checkout, so they are
+  a checkout line-ending issue, not this change.
+- Model calls: 0.

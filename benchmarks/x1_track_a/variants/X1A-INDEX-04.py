@@ -121,3 +121,53 @@ def _checked(table: dict) -> dict:
         ],
     },
 ]
+
+
+# --- Independent alternatives (and partial fixes) from a separate session ---
+# Written by a session that saw only public material: task.json, the public base repo
+# and its public checks. It did not open the other variants in this file, any kit,
+# curator tests or results. Appended after the existing entries, so the reference
+# (the first alternative) is unchanged.
+_PUBLIC_ONLY_SESSION_VARIANTS = [
+    {
+        "name": 'alt-independent-heap-pages',
+        "kind": 'alternative',
+        "intent": 'Independent (public-only session): one field_weights resolver validates boosts (dict or None, non-negative non-bool numbers, missing fields 1.0) for score_document and explain; a rank_key of (-round(score, 9), doc_id) gives a total order and each page is cut from heapq.nsmallest(page*size) after page/size validation.',
+        "edits": [
+            ('scoring.py',
+             '\ndef score_document(index, doc_id: str, terms, boosts=None) -> float:\n',
+             '\ndef _valid_weight(value) -> bool:\n    return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0\n\n\ndef field_weights(fields, boosts=None) -> dict:\n    """The boost of each field: ``DEFAULT_BOOSTS`` when ``boosts`` is None, else the given\n    dict; a field the dict does not name weighs 1.0. Raise ``ValueError`` for a weight that\n    is not a non-negative int or float (bools are not weights)."""\n    if boosts is None:\n        chosen = DEFAULT_BOOSTS\n    elif isinstance(boosts, dict):\n        chosen = boosts\n    else:\n        raise ValueError(f"boosts must be a dict or None, not {type(boosts).__name__}")\n    bad = sorted(str(name) for name, value in chosen.items() if not _valid_weight(value))\n    if bad:\n        raise ValueError(f"field boosts must be non-negative numbers: {\', \'.join(bad)}")\n    return {field: chosen.get(field, 1.0) for field in fields}\n\n\ndef score_document(index, doc_id: str, terms, boosts=None) -> float:\n'),
+            ('scoring.py',
+             '    return sum(DEFAULT_BOOSTS.get(field, 1.0) * field_score(index, doc_id, terms, field)\n               for field in index.fields)\n',
+             '    weights = field_weights(index.fields, boosts)\n    return sum(weights[field] * field_score(index, doc_id, terms, field) for field in index.fields)\n'),
+            ('scoring.py',
+             '    weights = DEFAULT_BOOSTS if boosts is None else boosts\n',
+             '    weights = field_weights(index.fields, boosts)\n'),
+            ('scoring.py',
+             '        boost = weights.get(field, 1.0)\n',
+             '        boost = weights[field]\n'),
+            ('search.py',
+             '``scoring.score_document`` and returns one page of hits, best score first.\n',
+             '``scoring.score_document`` and returns one page of hits, best score first. The order is\ntotal: score (compared at 9 decimal places) descending, then document id ascending, so pages\n1..n put together give every hit exactly once.\n'),
+            ('search.py',
+             '\nfrom dataclasses import dataclass, field\n',
+             '\nimport heapq\nfrom dataclasses import dataclass, field\n'),
+            ('search.py',
+             'from scoring import score_document\n',
+             'from scoring import field_weights, score_document\n\nSCORE_PLACES = 9\n\n\ndef rank_key(hit) -> tuple:\n    """Sort key of a hit: higher (rounded) score first, then the smaller id."""\n    return (-round(hit.score, SCORE_PLACES), hit.doc_id)\n\n\ndef _positive_int(name: str, value) -> int:\n    if not isinstance(value, int) or value < 1:\n        raise ValueError(f"{name} must be an int of at least 1, not {value!r}")\n    return value\n'),
+            ('search.py',
+             '\n    def rank(self, query: Query, boosts=None) -> list[Hit]:\n',
+             '\n    def _hits(self, query: Query, boosts=None) -> list[Hit]:\n        field_weights(self.index.fields, boosts)  # reject bad boosts even when nothing matches\n        terms = query.score_terms()\n        return [Hit(doc_id, score_document(self.index, doc_id, terms, boosts)) for doc_id in self.match(query)]\n\n    def rank(self, query: Query, boosts=None) -> list[Hit]:\n'),
+            ('search.py',
+             '        terms = query.score_terms()\n        hits = [Hit(doc_id, score_document(self.index, doc_id, terms, boosts)) for doc_id in self.match(query)]\n        return sorted(hits, key=lambda hit: -hit.score)\n',
+             '        return sorted(self._hits(query, boosts), key=rank_key)\n'),
+            ('search.py',
+             '    def search(self, text: str, page: int = 1, size: int = 10, boosts=None) -> Results:\n        query = parse_query(text, self.index.stopwords)\n',
+             '    def search(self, text: str, page: int = 1, size: int = 10, boosts=None) -> Results:\n        page, size = _positive_int("page", page), _positive_int("size", size)\n        query = parse_query(text, self.index.stopwords)\n'),
+            ('search.py',
+             '        ranked = self.rank(query, boosts)\n        start = (page - 1) * size\n        return Results(len(ranked), page, size, ranked[start:start + size])\n',
+             '        hits = self._hits(query, boosts)\n        # Only the first page * size hits of the total order are needed for this page.\n        leading = heapq.nsmallest(page * size, hits, key=rank_key)\n        return Results(len(hits), page, size, leading[(page - 1) * size:])\n'),
+        ],
+    },
+]
+VARIANTS = [*VARIANTS, *_PUBLIC_ONLY_SESSION_VARIANTS]
