@@ -38,19 +38,41 @@ class ExperimentManifest(WireRecord):
     schedule_hash: Digest
 
 
-def plan(root, experiment_id, *, tasks, repetitions, seed, config, probe, environment_hash, code_version):
+def _repetition_matrix(counts):
+    """``{condition value: repetitions}`` -> ordered conditions and the largest count; None means all A–E."""
+    if counts is None:
+        return None
+    if (not isinstance(counts, dict) or not counts or set(counts) - {c.value for c in Condition}
+            or any(type(n) is not int or n < 1 for n in counts.values())):
+        raise ContractError("condition repetitions must map known conditions to positive counts")
+    return [c for c in Condition if c.value in counts], max(counts.values())
+
+
+def plan(root, experiment_id, *, tasks, repetitions, seed, config, probe, environment_hash, code_version,
+         condition_repetitions=None):
+    """``condition_repetitions`` (e.g. ``{"A": 1, "B": 2}``) schedules an unequal matrix; it is pinned
+    in the locked config so ``execute`` checks the same matrix. Without it every condition runs
+    ``repetitions`` times, as before."""
     root = checked_path(root, allow_missing=True)
     root.mkdir(parents=True, exist_ok=True)
     if not tasks or type(repetitions) != int or repetitions < 1:
         raise ContractError("experiment needs tasks and positive repetitions")
+    unequal = _repetition_matrix(condition_repetitions)
+    if unequal is not None:
+        if repetitions != unequal[1] or "condition_repetitions" in config:
+            raise ContractError("repetitions must equal the largest condition repetition count")
+        config = {**config, "condition_repetitions": dict(sorted(condition_repetitions.items()))}
+    used = unequal[0] if unequal is not None else list(Condition)
     slots = []
     rng = Random(seed)
     for task_id in sorted(tasks):
-        conditions = list(Condition)
+        conditions = list(used)
         rng.shuffle(conditions)
         for rep in range(repetitions):
             block = f"{task_id}-{rep + 1}"
             for condition in conditions:
+                if unequal is not None and condition_repetitions[condition.value] < rep + 1:
+                    continue
                 slots.append(ScheduledSlot(experiment_id, "end_to_end", f"slot-{len(slots)+1:04}", block,
                                            "END_TO_END", task_id, None, None, condition, rep + 1, len(slots)))
             conditions = conditions[1:] + conditions[:1]
@@ -60,7 +82,7 @@ def plan(root, experiment_id, *, tasks, repetitions, seed, config, probe, enviro
         bodies[ref] = canonical_json_bytes({"schema_version": "1.0", "data": obj})
     hashes = {name: sha256_bytes(data) for name, data in bodies.items()}
     manifest = ExperimentManifest(experiment_id, "end_to_end", "tasks.json", hashes["tasks.json"],
-                                  tuple(Condition), repetitions, seed, "locked-config.json", hashes["locked-config.json"],
+                                  tuple(used), repetitions, seed, "locked-config.json", hashes["locked-config.json"],
                                   "runtime-probe.json", hashes["runtime-probe.json"], environment_hash,
                                   code_version, "runs", "schedule.json", hashes["schedule.json"])
     for name, data in {**bodies, "experiment.json": dump_record(manifest)}.items():
@@ -98,11 +120,16 @@ def execute(root: Path, manifest: ExperimentManifest, *, launch: Callable, evalu
     if read_regular(root / "experiment.json")[0] != dump_record(manifest):
         raise ContractError("execution manifest mismatch")
     tasks = pinned(root, manifest.task_manifest_ref, manifest.task_manifest_hash)
-    pinned(root, manifest.locked_config_ref, manifest.config_hash)
+    locked = pinned(root, manifest.locked_config_ref, manifest.config_hash)
     pinned(root, manifest.runtime_probe_ref, manifest.runtime_probe_hash)
     slots = [ScheduledSlot(**s) for s in pinned(root, manifest.schedule_ref, manifest.schedule_hash)]
+    counts = locked.get("condition_repetitions") if isinstance(locked, dict) else None
+    unequal = _repetition_matrix(counts)
+    if unequal is not None and (tuple(unequal[0]) != tuple(manifest.conditions) or unequal[1] != manifest.repetitions):
+        raise ContractError("condition repetitions disagree with the manifest")
     matrix = {(task, rep, condition) for task in tasks for rep in range(1, 1 + manifest.repetitions)
-              for condition in manifest.conditions}
+              for condition in manifest.conditions
+              if unequal is None or counts[condition.value] >= rep}
     if (len(slots) != len(matrix) or {(s.task_id, s.repetition, s.condition) for s in slots} != matrix or
             any(s.slot_id != f"slot-{i+1:04}" or s.order_index != i or s.experiment_id != manifest.experiment_id
                 or s.protocol != manifest.protocol or s.slot_role != "END_TO_END" or s.block_id != f"{s.task_id}-{s.repetition}"

@@ -190,6 +190,12 @@ X1 전에 결정할 정책 v2 후보(§5에 추가):
   - [X1_CURATOR_SUITE_INSTRUCTIONS](../project/X1_CURATOR_SUITE_INSTRUCTIONS.md) (`ebd4102c…`)
   - [X1_REVIEW_INSTRUCTIONS](../project/X1_REVIEW_INSTRUCTIONS.md) (`7f134ef8…`)
 
+**X0-c 통과 (2026-12-08).** 트랙 A 키트 일괄 판정 2회를 비교했다. 판정 486회에서 결측 0, 불일치 0이다. 편입 게이트는 24개 모두 리뷰 대기다.
+
+**트랙 A 비작성자 리뷰 (2026-12-08).** 24개 과제 모두 `APPROVE`이고 기록 오류는 0건이다(`results/x1/x1-review-summary.json`).
+- 리뷰 모델은 `claude-opus-5`, 비공개 검사 작성 모델은 `claude-opus-5-5`, 과제 작성자도 Claude다.
+- 세 역할 모두 서로 다른 새 세션이고 실험 대상(OpenAI) 계정과도 분리됐다. 하지만 같은 모델 계열이므로 독립성 한계로 보고한다.
+
 **X0-d·e 완료.**
 - X0-d(과제 품질 게이트)와 X0-e(T2 임계값)는 결정 기록 [DL-035·DL-036](../project/DECISION_LOG.md)으로 올렸고 2026-12-08 운영자(RH·GR·CE 겸임)가 승인했다. X0-e는 통과 기준(DECISION_LOG 기록)을 충족했고, 정수 규칙을 정책 버전 [`aah-policy-v3`](../../configs/policy/aah-policy-v3.json)(= v2 + T2 4/6)로 구현했다. X0-d는 통과 기준(게이트 문구와 검사 스크립트 동결)을 충족했다.
   - 게이트 문구: [AMD-02](../project/AMENDMENT_02_STRICT_ALTERNATIVE_GATE.md)

@@ -59,7 +59,25 @@ class PublicTask(WireRecord):
             raise ContractError("expected the task's functional and regression check IDs")
 
 
+X1_ROOT = TASK_ROOT.parent / "x1_track_a"
+
+
 def read_task(task_id):
+    """``(directory, PublicTask, spec sha256)`` for a Main task or an X1 track A task (DL-039).
+
+    X1 ``task.json`` carries ``allowed_signature_changes`` too; callers that only know
+    ``PublicTask`` get the plain record, and the spec hash still covers the whole file.
+    """
+    if isinstance(task_id, str) and task_id.startswith("X1A-"):
+        from benchmarks.x1_track_a.preflight import X1Task
+        directory = X1_ROOT / task_id
+        if not (directory / "task.json").is_file() or directory.parent != X1_ROOT:
+            raise ContractError("unknown X1 track A task")
+        data = read_regular(directory / "task.json")[0]
+        spec = load_record(X1Task, data)
+        if spec.task_id != task_id:
+            raise ContractError("public task is outside its registered identity")
+        return directory, spec.public_task(), sha256_bytes(data)
     if task_id not in TASK_IDS:
         raise ContractError("unknown authored Main candidate")
     directory = TASK_ROOT / task_id

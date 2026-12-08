@@ -7,6 +7,8 @@ module sources are read from the snapshot.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import subprocess
 from time import monotonic
 from uuid import uuid4
@@ -35,7 +37,8 @@ def definition(task_id: str, *, identity: dict | None = None) -> dict:
     modules = sorted(p.stem for p in base.glob("*.py") if p.is_file() and p.stem.isidentifier())
     environment = sha256_bytes(canonical_json_bytes(source_suites.environment_record(
         identity if identity is not None else docker_worker.identity())))
-    return {"task": task, "base": base, "revision": export_revision(base), "spec_hash": spec_hash,
+    base_ref = base.resolve().relative_to(Path(__file__).resolve().parents[2]).as_posix()
+    return {"task": task, "base": base, "base_ref": base_ref, "revision": export_revision(base), "spec_hash": spec_hash,
             "suites": suites, "modules": modules, "environment_hash": environment,
             "suite_sha256": {kind: sha256_bytes(body) for kind, body in suites.items()}}
 
@@ -51,7 +54,7 @@ def public_runner(task_id: str, *, identity: dict | None = None, transport=None)
     specs = [ApprovedCheckSpec(
         check_id=check_id, kind=kind, argv=("python", *source_suites.FLAGS, "main-public-worker"), cwd=".",
         timeout_ms=TIMEOUT_MS, parser_id=PARSER, required=True, check_version="1", environment_profile_id=PROFILE,
-        trusted_test_ref=f"benchmarks/main_public/{task_id}/base/{SUITES[kind]}",
+        trusted_test_ref=f"{pinned['base_ref']}/{SUITES[kind]}",
         trusted_test_hash=pinned["suite_sha256"][kind],
     ) for check_id, kind in sorted(kinds.items())]
     environment = pinned["environment_hash"]

@@ -213,7 +213,7 @@ def frames_runner(task_id: str, *, identity: dict | None = None, transport=None)
     specs = [ApprovedCheckSpec(
         check_id=check_id, kind=kind, argv=("python", *FLAGS, "main-public-frames-worker"), cwd=".",
         timeout_ms=TIMEOUT_MS, parser_id=PARSER, required=True, check_version="2", environment_profile_id=PROFILE,
-        trusted_test_ref=f"benchmarks/main_public/{task_id}/base/{public_runner.SUITES[kind]}",
+        trusted_test_ref=f"{pinned['base_ref']}/{public_runner.SUITES[kind]}",
         trusted_test_hash=pinned["suite_sha256"][kind],
     ) for check_id, kind in sorted(kinds.items())]
 

@@ -1,0 +1,19 @@
+{
+  "approved_at": "2026-12-08",
+  "approved_freeze_sha256": "30ba4a3ddf2873bdc2ad00cddef472aea87f49da0e6dbe77732804d4c6029d73",
+  "evidence": "development session chat: '승인' after the freeze draft was presented",
+  "experiment_id": "aah-x1-calibration-v1",
+  "joint_approval": {
+    "CE": "operator",
+    "GR": "operator",
+    "RH": "operator"
+  },
+  "kind": "X1_EXECUTION_APPROVAL",
+  "max_extra_payment_krw": 0,
+  "max_slots": 72,
+  "max_total_turns": 168,
+  "notes": [
+    "B runs full recovery without checkpoint capture (harness capture stops at the first eligible trigger)."
+  ],
+  "schema_version": "1.0"
+}

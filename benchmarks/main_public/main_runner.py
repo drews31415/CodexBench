@@ -95,7 +95,7 @@ def bind_permissions(record: dict, request: RunRequest, workspace: Path, credent
 
 
 def run_slot(request: RunRequest, *, record: dict, work_root: Path, artifact_root: Path, operator: dict,
-             experiment, inherit_console: bool = False) -> None:
+             experiment, inherit_console: bool = False, turn_seconds: float = live_dev01.TURN_SECONDS) -> None:
     """Prepare one Main slot and hand ``experiment`` a dispatch bound to the verified settings."""
     if request.task_id != record["task_id"] or request.mode != "research":
         raise ContractError("the Main runner needs a research slot bound to its task's access record")
@@ -139,7 +139,7 @@ def run_slot(request: RunRequest, *, record: dict, work_root: Path, artifact_roo
         def dispatch(message: bytes, seconds: float, *, persist: bool, session_id: str | None):
             operator["launch_attempts"] = operator.get("launch_attempts", 0) + 1
             return job(live_dev01._turn_command(config, persist=persist, session_id=session_id),
-                       seconds=min(seconds, live_dev01.TURN_SECONDS), data=message)
+                       seconds=min(seconds, turn_seconds), data=message)
 
         def unchanged():
             return quiet and export_revision(base) == request.repository.initial_commit

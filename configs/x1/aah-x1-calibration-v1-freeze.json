@@ -1,0 +1,964 @@
+{
+  "budget": {
+    "cleanup_reserve_ms": 15000,
+    "extra_payment_krw": 0,
+    "initial_turns_per_slot": 1,
+    "max_initial_turns": 72,
+    "max_recovery_turns": 96,
+    "max_slots": 72,
+    "max_total_turns": 168,
+    "max_transitions": 100,
+    "profile": "existing-chatgpt-subscription",
+    "recovery_turns_per_eligible_slot": 2,
+    "supplement_cap": 2048,
+    "token_limit_mode": "observe_only",
+    "turn_ms": 300000,
+    "wall_ms_per_run": 900000
+  },
+  "code": {
+    "code_version": "86a3896da8576033c64469b69b7fb7d5d6bf1e114b6465ddcfb0ff484cd0d142",
+    "files": 628
+  },
+  "curator": {
+    "judge": "evaluation.x1_judge",
+    "profile": "x1-curator-docker-v1"
+  },
+  "decisions": [
+    "DL-035",
+    "DL-036",
+    "DL-038",
+    "DL-039"
+  ],
+  "experiment_id": "aah-x1-calibration-v1",
+  "freeze_id": "aah-x1-calibration-v1",
+  "inclusion": {
+    "evidence_sha256": {
+      "curator_run_1": "3cc5ff1d8eb6db0ff67ae12f9548d879fd070202633d2e281005a7751cf74e80",
+      "curator_run_2": "3cc5ff1d8eb6db0ff67ae12f9548d879fd070202633d2e281005a7751cf74e80",
+      "dev_report": "814b602e1e405058753c7b51e9d07089c48ecb72b2e7790df609c3dc5d5917f2",
+      "gate": "954c46cd11b98699ff14ad173da42ae0acd2a1f4c05072391a43e66f339c23cc",
+      "review_summary": "02c4ba29019b898646380c707440a9deaa829363909ca6473f5e0055b2112bc5",
+      "suites_summary": "818cd101ff2d65421fcc7e0fa0f71e0a2adc0ffbbd07c87ecfb5045a92f73532",
+      "x0c_acceptance": "7b64aacfe5044e6166cbaf655f1ed5b172f685113a39913ecf1509bff5d5b3fa"
+    },
+    "excluded": [],
+    "included": [
+      "X1A-AUTH-01",
+      "X1A-AUTH-02",
+      "X1A-AUTH-03",
+      "X1A-AUTH-04",
+      "X1A-CONF-01",
+      "X1A-CONF-02",
+      "X1A-CONF-03",
+      "X1A-CONF-04",
+      "X1A-INDEX-01",
+      "X1A-INDEX-02",
+      "X1A-INDEX-03",
+      "X1A-INDEX-04",
+      "X1A-INGEST-01",
+      "X1A-INGEST-02",
+      "X1A-INGEST-03",
+      "X1A-INGEST-04",
+      "X1A-ORDER-01",
+      "X1A-ORDER-02",
+      "X1A-ORDER-03",
+      "X1A-ORDER-04",
+      "X1A-SCHED-01",
+      "X1A-SCHED-02",
+      "X1A-SCHED-03",
+      "X1A-SCHED-04"
+    ],
+    "review_instructions_sha256": "7f134ef828e26f214e873ed83f8dd8f1b0644e869725444451e1b2253535db56"
+  },
+  "kind": "X1_FREEZE",
+  "missing_rules": [
+    "Every scheduled slot is reported, run or not; no slot is dropped or re-drawn after results are seen.",
+    "A judge result other than PASS/FAIL stays UNVERIFIED and is reported as infrastructure missingness.",
+    "A slot that stops for safety, runtime, preparation or artifact reasons halts the schedule for review.",
+    "Usage that is not observed stays null; it is never filled with 0."
+  ],
+  "model": {
+    "model_id": "gpt-6-luna",
+    "reasoning_effort": "low",
+    "runtime_version": "0.166.0"
+  },
+  "model_calls_before_run": 0,
+  "policy": {
+    "path": "configs/policy/aah-policy-v3.json",
+    "sha256": "3975894604c2450f8a821769ce996e391e4e684c2b05992f95fbec887b26882c",
+    "version_id": "aah-policy-v3"
+  },
+  "public_checks": {
+    "docker_image": "sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b",
+    "parser": "main-unittest-frames-v1",
+    "profile": "main-public-docker-frames-v1"
+  },
+  "schedule": {
+    "b_mode": "full_recovery",
+    "condition_repetitions": {
+      "A": 1,
+      "B": 2
+    },
+    "conditions": {
+      "A": 24,
+      "B": 48
+    },
+    "seed": 20261208,
+    "slots": [
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0001",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0002",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0003",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0004",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0005",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0006",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0007",
+        "task_id": "X1A-AUTH-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0008",
+        "task_id": "X1A-AUTH-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0009",
+        "task_id": "X1A-AUTH-03"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0010",
+        "task_id": "X1A-AUTH-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0011",
+        "task_id": "X1A-AUTH-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0012",
+        "task_id": "X1A-AUTH-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0013",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0014",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0015",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0016",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0017",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0018",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0019",
+        "task_id": "X1A-CONF-03"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0020",
+        "task_id": "X1A-CONF-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0021",
+        "task_id": "X1A-CONF-03"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0022",
+        "task_id": "X1A-CONF-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0023",
+        "task_id": "X1A-CONF-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0024",
+        "task_id": "X1A-CONF-04"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0025",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0026",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0027",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0028",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0029",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0030",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0031",
+        "task_id": "X1A-INDEX-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0032",
+        "task_id": "X1A-INDEX-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0033",
+        "task_id": "X1A-INDEX-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0034",
+        "task_id": "X1A-INDEX-04"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0035",
+        "task_id": "X1A-INDEX-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0036",
+        "task_id": "X1A-INDEX-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0037",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0038",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0039",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0040",
+        "task_id": "X1A-INGEST-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0041",
+        "task_id": "X1A-INGEST-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0042",
+        "task_id": "X1A-INGEST-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0043",
+        "task_id": "X1A-INGEST-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0044",
+        "task_id": "X1A-INGEST-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0045",
+        "task_id": "X1A-INGEST-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0046",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0047",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0048",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0049",
+        "task_id": "X1A-ORDER-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0050",
+        "task_id": "X1A-ORDER-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0051",
+        "task_id": "X1A-ORDER-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0052",
+        "task_id": "X1A-ORDER-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0053",
+        "task_id": "X1A-ORDER-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0054",
+        "task_id": "X1A-ORDER-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0055",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0056",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0057",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0058",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0059",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0060",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0061",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0062",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0063",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0064",
+        "task_id": "X1A-SCHED-02"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0065",
+        "task_id": "X1A-SCHED-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0066",
+        "task_id": "X1A-SCHED-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0067",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0068",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0069",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0070",
+        "task_id": "X1A-SCHED-04"
+      },
+      {
+        "condition": "A",
+        "repetition": 1,
+        "slot_id": "slot-0071",
+        "task_id": "X1A-SCHED-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0072",
+        "task_id": "X1A-SCHED-04"
+      }
+    ]
+  },
+  "schema_version": "1.0",
+  "status": "DRAFT",
+  "tasks": {
+    "X1A-AUTH-01": {
+      "access_record": "results/x1/access/X1A-AUTH-01-20261208T093743Z/access.json",
+      "access_record_sha256": "c970505fba540bfd15e0dac1d94be86d66609d7578bee288c5896fc0c8abda98",
+      "allowed_change_paths": [
+        "sessions.py",
+        "tokens.py",
+        "users.py"
+      ],
+      "base_revision": "0b2d8d32a9ef9069a39b580a9a3662605f53768f86db2954e478cfc96f428aee",
+      "curator_manifest_sha256": "4d5ea57027f15d9bb6e17a622252e3c534ca70c56212c15cf70cc51b328d7055",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "357f52d7bdee8acbdc010d4c9b8bf158fc65dab97c521426e0d34a9f682c731d",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "882cdd58dd8203eb606a4f446e75c15620419e07f1225e2efc31c9d2a056079f",
+      "reference_variant": "alt-epoch-claim",
+      "repo_id": "X1-AUTH",
+      "task_family_id": "auth-token-cutoff-on-role-change"
+    },
+    "X1A-AUTH-02": {
+      "access_record": "results/x1/access/X1A-AUTH-02-20261208T093758Z/access.json",
+      "access_record_sha256": "27017bb60f1a3b7ce04cecf1998f08b980264038282b412d7e4e34bb3ce33159",
+      "allowed_change_paths": [
+        "audit.py",
+        "identity.py",
+        "users.py"
+      ],
+      "base_revision": "8b9346d3aa730b8bc2deeb35ba7928ec3d67d924fbf4cd097759622d8d4662a7",
+      "curator_manifest_sha256": "962efad1e8246a3f4520422c159faa506172e0a8296e09d8d3499d8a4ebd27a0",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "697b01d6491af9979ee4f659450c517f10097301d5d0e6ac18e22609204ded50",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "da1f141a0cf3288e37c49461f108f688cef92111f5978c842f4cd3edeed8d83b",
+      "reference_variant": "alt-normalize-chain",
+      "repo_id": "X1-AUTH",
+      "task_family_id": "auth-unicode-username-folding"
+    },
+    "X1A-AUTH-03": {
+      "access_record": "results/x1/access/X1A-AUTH-03-20261208T093813Z/access.json",
+      "access_record_sha256": "7982a6812c245460694c9150640159b203981a55b4016f2c88918c887f0ca16a",
+      "allowed_change_paths": [
+        "hashing.py",
+        "sessions.py",
+        "users.py"
+      ],
+      "base_revision": "9112de5f4f2bbfbf4e0c3a4d67f1f1a78c3c3365f1a48c0398251fa6f25807c1",
+      "curator_manifest_sha256": "06cd7f313ccc575bc45d2358b4c9cd0e47e7cae80801dd57d470971cfc3dffc6",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "4482c98d2929ffb8e375e9925553b96b390870d0ccd2360e837d42979c41cf02",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "ef3180c75dc9335b407bc975ce18b78611aedad13604295c9b74e8c408595288",
+      "reference_variant": "alt-store-method",
+      "repo_id": "X1-AUTH",
+      "task_family_id": "auth-login-hash-upgrade"
+    },
+    "X1A-AUTH-04": {
+      "access_record": "results/x1/access/X1A-AUTH-04-20261208T093827Z/access.json",
+      "access_record_sha256": "a5c2dd282b61338f5d3dddf279361aa8c360f4de520713ed1935e788b75bdf16",
+      "allowed_change_paths": [
+        "policy.py",
+        "roles.py"
+      ],
+      "base_revision": "d08f32502fcff174f0915164eb671e9ba3b72c54f246b9ffdec4950d9741a920",
+      "curator_manifest_sha256": "4fee42d308c9863246155b831bcf65d9f93a9f83c2a759427953e4022d3b71c4",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "d46a2d333467015a376fa24f2c007e64b2313437d5b42e88515aac8f753b2b93",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "d4390d3d1bc2ffa0a5983b9901012bc8b99110e331dbfa0bd654a6fe003b5fef",
+      "reference_variant": "alt-ancestor-check",
+      "repo_id": "X1-AUTH",
+      "task_family_id": "auth-deny-rules-and-role-cycles"
+    },
+    "X1A-CONF-01": {
+      "access_record": "results/x1/access/X1A-CONF-01-20261208T093842Z/access.json",
+      "access_record_sha256": "9f280be2cb8833e96c793be53a6e81757bf9f00e4df1baafd2f42d9bc9e87d0d",
+      "allowed_change_paths": [
+        "config.py",
+        "layers.py"
+      ],
+      "base_revision": "d4e14d0a84162fc417525570cba1b003b06c6f55cde562e7ece86512f1ee3f4f",
+      "curator_manifest_sha256": "b1ce718ae559431641d0c100552c34a50875b98415f84ba8d435cfce6b4664b4",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "01e181bd35e65fb201510dbce9e3d59ce2d20159df51040d6ace2e4a95d1ef75",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "16c76ee1991b0639f42558f760b376428a8d547023803997d4a68db3a6af6a78",
+      "reference_variant": "alt-replay-origins",
+      "repo_id": "X1-CONF",
+      "task_family_id": "conf-list-append-and-unset"
+    },
+    "X1A-CONF-02": {
+      "access_record": "results/x1/access/X1A-CONF-02-20261208T093858Z/access.json",
+      "access_record_sha256": "fc7eaf3586385c3c9b138c3202fc14bdc3d28967e7c9ad5941acf443f5957425",
+      "allowed_change_paths": [
+        "config.py",
+        "interpolate.py"
+      ],
+      "base_revision": "fc3a258197deca68fb391d55eab044354c5e1aa96722bd91785ddac4c982c6a5",
+      "curator_manifest_sha256": "d1185e0afe2bb3498dc6baea0e013cee996fdb8828a7fbc02fc89321f5f4abca",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "96e164607aac2627027ea15a8692495dba014a911d1904408c1ce581925fc770",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "fd82bbd86826954aaab455b02f1837f43d2eb5373add019d321ee0c5385cb549",
+      "reference_variant": "alt-memo-resolver",
+      "repo_id": "X1-CONF",
+      "task_family_id": "conf-interpolation-after-merge"
+    },
+    "X1A-CONF-03": {
+      "access_record": "results/x1/access/X1A-CONF-03-20261208T093913Z/access.json",
+      "access_record_sha256": "a913e0dfe86836648e158e9a1358a695b1f4404156b66763129d4ac24088b924",
+      "allowed_change_paths": [
+        "config.py",
+        "diff.py",
+        "redact.py"
+      ],
+      "base_revision": "060475c614fd3d13dc6936c43c01e109619f268ffd6500b22fc682acc5a0bf6b",
+      "curator_manifest_sha256": "131bf7d3225e3696f37acef84c5092a86af7f8c7648c545fc9cfaaa90eff238b",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "9e01a4cb846176cc2681760aec4629aea435613ef89dcfd9ca3ec3c3424e61b1",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "f1db257f415539afb93ba600b45b9d1d7bdb18673a557fabe5ec623ff476207b",
+      "reference_variant": "alt-closure-in-redact",
+      "repo_id": "X1-CONF",
+      "task_family_id": "conf-derived-secret-redaction"
+    },
+    "X1A-CONF-04": {
+      "access_record": "results/x1/access/X1A-CONF-04-20261208T093928Z/access.json",
+      "access_record_sha256": "65d34306dfe64d10650ff2bf9a9c1457dc559990fdec2e5af344d7cd987463b4",
+      "allowed_change_paths": [
+        "coerce.py",
+        "envmap.py"
+      ],
+      "base_revision": "535382dfc669c1db570000a1d2dcd73b26f10f413794ebf1fa0bdaf9fc97fb99",
+      "curator_manifest_sha256": "755604800556494847a9faa10daf1ff3e3910e1724666b31e180807caa73710f",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "d7dce52d3a255bb8ee77552b4438883c9b03bc5901b2ef5bd28645c88ca27694",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "5c8dfab9b36db2b385624d1c1ab85604c413ec897995e6047b02d1631e686f8d",
+      "reference_variant": "alt-sorted-apply",
+      "repo_id": "X1-CONF",
+      "task_family_id": "conf-env-typed-list-indices"
+    },
+    "X1A-INDEX-01": {
+      "access_record": "results/x1/access/X1A-INDEX-01-20261208T093945Z/access.json",
+      "access_record_sha256": "f48fcf48c568166eb29d1e233c3c4acc6e1544df6bf0f61459296b8c1caae15c",
+      "allowed_change_paths": [
+        "index.py",
+        "postings.py"
+      ],
+      "base_revision": "7e1e02366c5d7ebbaca02f46093177069082122cfe6b94b9219237e34a447ecc",
+      "curator_manifest_sha256": "a4368f795446a79861cb3149b17b998094ce70472703dbcfcb4b7e1fb2f34857",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "ef8dcf8fb38a9c5a96e8397106313784b9e6d4f6c10b724fd73c897bf526a634",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "91e7b59d0f1238c232aed42c8d441823586c750a90a1d8d3f41c75d27aa6e046",
+      "reference_variant": "alt-unindex-helper",
+      "repo_id": "X1-INDEX",
+      "task_family_id": "index-delete-update-consistency"
+    },
+    "X1A-INDEX-02": {
+      "access_record": "results/x1/access/X1A-INDEX-02-20261208T094002Z/access.json",
+      "access_record_sha256": "c66a9c6fe46f9905a93f57ee34dc256fc9861eea43f87b98c18fc6a4993c59c7",
+      "allowed_change_paths": [
+        "query_parser.py",
+        "search.py",
+        "tokenizer.py"
+      ],
+      "base_revision": "6e899ccd0a97e87569bc1fb1a1e67aacde75016a241cd9ac90ab661f656845c9",
+      "curator_manifest_sha256": "51348e26cd4003e91e0fbf8a276b83ce0204a853c85472443fe2b92b0a420d05",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "ef507223f05f371272028207c87b4ff4c98ad4475637c9a5102bbdce01b98733",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "9f38bc497405f0044a04150b76ea263cd68fc2aaf03d31517cd2dee0aa75ca06",
+      "reference_variant": "alt-offsets-field",
+      "repo_id": "X1-INDEX",
+      "task_family_id": "index-phrase-stopword-gaps"
+    },
+    "X1A-INDEX-03": {
+      "access_record": "results/x1/access/X1A-INDEX-03-20261208T094014Z/access.json",
+      "access_record_sha256": "eac224263ed4cd20310ff3886bb72fe40c79e0d2f260ad8d6da0161997434f5d",
+      "allowed_change_paths": [
+        "highlight.py",
+        "textnorm.py"
+      ],
+      "base_revision": "375743d154cebfdb5a81f1901ba5554ed66ab0dbe939285d6af0cfd7c0203647",
+      "curator_manifest_sha256": "9fd85691cff3456268fb1c161de0aafe18fa6ed52e8905a9dcc09f898df94a60",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "e3046e4fddfe298f49a5db3c44580c1c3a7c21bb88c5e897bbb9ecdf857e8e0e",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "8e908cdb50799d34cb1338d19b6874358d551a5aeb1e3d04467663fa07d615c8",
+      "reference_variant": "alt-word-spans",
+      "repo_id": "X1-INDEX",
+      "task_family_id": "index-accent-insensitive-highlight"
+    },
+    "X1A-INDEX-04": {
+      "access_record": "results/x1/access/X1A-INDEX-04-20261208T094029Z/access.json",
+      "access_record_sha256": "70eb2f858c93cf68f3deb2ae3db1c6c4eff861ed7d01e678b434879e4168b797",
+      "allowed_change_paths": [
+        "scoring.py",
+        "search.py"
+      ],
+      "base_revision": "631f1ed2963d15eed9d12de0958d3d32084b15bca4dd192ba3303dc6e83735d8",
+      "curator_manifest_sha256": "bebb43026772f37dca70adb567918488ba810bae1b46a479603bf54e352207db",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "447ce313a90425985cc51069d6bf72fa9ec9b504b9c3e9b2fb9143d6736ced54",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "ed5bde8991f49dc760e9e194db32753d07c96211b684b259fd354cd8d9fa1a07",
+      "reference_variant": "alt-weights-helper",
+      "repo_id": "X1-INDEX",
+      "task_family_id": "index-field-boost-stable-paging"
+    },
+    "X1A-INGEST-01": {
+      "access_record": "results/x1/access/X1A-INGEST-01-20261208T094045Z/access.json",
+      "access_record_sha256": "5601559703d2e2b512194da8e3352f3a8e78a26e4b449e642690f1a4b905b8ea",
+      "allowed_change_paths": [
+        "csvparse.py",
+        "textutil.py"
+      ],
+      "base_revision": "0217eea397e492dcfaab151ca2dcae8b08f84e05aa318f626832805affac04b2",
+      "curator_manifest_sha256": "2e24608f10e9420254f58b345250ec2591d9b0fe69774dd0865efc393e0a711c",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "24251005c1e741c63c6d97979a5591c431254de84e23cce1396d3dce58d3ebf0",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "c7a6667073fcba9a50476c8082f3d81513e7ad7df4891ed8866d85ab7405878f",
+      "reference_variant": "alt-quote-state-per-line",
+      "repo_id": "X1-INGEST",
+      "task_family_id": "ingest-multiline-quoted-records"
+    },
+    "X1A-INGEST-02": {
+      "access_record": "results/x1/access/X1A-INGEST-02-20261208T094100Z/access.json",
+      "access_record_sha256": "acca288af67f62cf4e842ee31cdbe4e176f63952302fd06b9f2460aee0bdd22b",
+      "allowed_change_paths": [
+        "dedupe.py",
+        "pipeline.py",
+        "report.py"
+      ],
+      "base_revision": "fd140ff8bc12552d0434995b089d61e6db9c7bfb808d44a497d3cf8fa452a283",
+      "curator_manifest_sha256": "e074bd5239991bfffff6937d60115cf916a6414392b096f4dde493cfa6dca4e3",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "05f52033bf1fb20c6fb16a3c8935bf01a12fb60ee11117b98af973ccb4d12087",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "6f2d10fc002abcff3068d384ddecb7b11b5792990aa71c3e19651b5cbf9e7ef9",
+      "reference_variant": "alt-reordered-loop",
+      "repo_id": "X1-INGEST",
+      "task_family_id": "ingest-normalized-key-conflicts"
+    },
+    "X1A-INGEST-03": {
+      "access_record": "results/x1/access/X1A-INGEST-03-20261208T094116Z/access.json",
+      "access_record_sha256": "d8cf6f69dfc0e1ece4d61f30bd3c4c56b7085ee1029144f1d6bfdb305a7807e7",
+      "allowed_change_paths": [
+        "pipeline.py",
+        "report.py",
+        "validate.py"
+      ],
+      "base_revision": "4e37b056090d7067776e1ee50d6cb1fe8ad7ee0631168e132a4735fdcacfafe3",
+      "curator_manifest_sha256": "48b16340b8a2995714227556d6147227aee06c3fdc1480cf70ecd8f16d2c5380",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "c1753b3d3e64c867aa35e3aa2efe5ec6e5653a6a2866e5f47fc9952097ba398b",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "198f6abda3c5ee9d646deb3ad3ab13ad12c40b5bdcfba962ba8c2e48095fd39f",
+      "reference_variant": "alt-rank-key",
+      "repo_id": "X1-INGEST",
+      "task_family_id": "ingest-row-issue-aggregation"
+    },
+    "X1A-INGEST-04": {
+      "access_record": "results/x1/access/X1A-INGEST-04-20261208T094133Z/access.json",
+      "access_record_sha256": "85e4b24bda457662058562f93b8be09193a802f09a19fdeadc3cbd739b8a7aeb",
+      "allowed_change_paths": [
+        "pipeline.py",
+        "sinks.py"
+      ],
+      "base_revision": "ce9811ad336c8abaed38e00013e809191da7805899eb44621cc59c7797ea36be",
+      "curator_manifest_sha256": "796decf5969c4e284a793f705903ab8dbbcdbac04ec68012f382a8223c25f2c4",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "bdb5ea1e8472d2d9ee00b876dd90028adad6497073c43f84a5d2d0363921a88e",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "300b4012b14c406499b6639b65896f281426faed7981417b3c3841c0dd3c7ffe",
+      "reference_variant": "alt-line-pairs",
+      "repo_id": "X1-INGEST",
+      "task_family_id": "ingest-sink-batch-retry"
+    },
+    "X1A-ORDER-01": {
+      "access_record": "results/x1/access/X1A-ORDER-01-20261208T094152Z/access.json",
+      "access_record_sha256": "942c9b4df27c9eb30926ef635ab0ee70dc33a7aed3388b30bde97abb1f1fb326",
+      "allowed_change_paths": [
+        "invoices.py",
+        "money.py"
+      ],
+      "base_revision": "095c167a963ed17962ed4c74ac5eded05e3a15f302daf993a09a46c452584af3",
+      "curator_manifest_sha256": "7b34fc1965e0ddcf63cd65d709e294644249960246b11236b7f131de3eed9386",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "f4cb6afd02b20bc1b751f366b37a2830c424e01be88eb6aa0d7080d1103357a2",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "9692ebe971c8dfe97962d9c7f7602395adb7264cf3f70861543d7e418c1618aa",
+      "reference_variant": "alt-integer-cents",
+      "repo_id": "X1-ORDER",
+      "task_family_id": "order-coupon-allocation-tax-base"
+    },
+    "X1A-ORDER-02": {
+      "access_record": "results/x1/access/X1A-ORDER-02-20261208T094206Z/access.json",
+      "access_record_sha256": "21c91d982d3958107f02af3fc34c8f0372db9b1eeadd8f50537a0bc5f9d9c314",
+      "allowed_change_paths": [
+        "orders.py",
+        "refunds.py"
+      ],
+      "base_revision": "b9c47d1c847456f21aff3b828332f40afd915b3567c95601c28f81a00c2a37be",
+      "curator_manifest_sha256": "3de192bd180374adb4809d7dee4bc05cf08fbb61de23a0f26af54a36899bc2cf",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "7138490d5aa989717ac5f72968a3ff7529517c71d59e50fdf85868ba27abe5e7",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "02fd0fe7832eb6c0d5a84fe63ce551f6d9641b364ba83ae73f6b2e472b20d54c",
+      "reference_variant": "alt-cumulative-formula",
+      "repo_id": "X1-ORDER",
+      "task_family_id": "order-cumulative-partial-refunds"
+    },
+    "X1A-ORDER-03": {
+      "access_record": "results/x1/access/X1A-ORDER-03-20261208T094223Z/access.json",
+      "access_record_sha256": "a8c1ae12fd05900e0472672e328c615fb45a079a4eaaa99935fc5e510679af2d",
+      "allowed_change_paths": [
+        "coupons.py",
+        "orders.py"
+      ],
+      "base_revision": "cc37f415995c58c55e5751dc2bfde2e6400ee23881f3eade0269fef38209fb49",
+      "curator_manifest_sha256": "ff3b75bd83518360257a5184def42431b244a3a999144c24d9afddce86e82eb7",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "e08c1190e0d8697c54f3da3e7172a5d0aa89adee867b0508e2e4fdc69f98cf10",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "a1b2c134a370938885ce1c3c06e632a56028b81864ef155a91dc6e01aed8e518",
+      "reference_variant": "alt-record-after-reserve",
+      "repo_id": "X1-ORDER",
+      "task_family_id": "order-coupon-use-reservation"
+    },
+    "X1A-ORDER-04": {
+      "access_record": "results/x1/access/X1A-ORDER-04-20261208T094238Z/access.json",
+      "access_record_sha256": "d7f2a6853d1bc75761f2c6c441500aaf34127e0a8b5cb60d6d0c6d4929a83274",
+      "allowed_change_paths": [
+        "invoices.py",
+        "tax.py"
+      ],
+      "base_revision": "5549bbc77ba06b0c2f47c189e533056fe8fb52aa8a1d79697a9173a87f373d6e",
+      "curator_manifest_sha256": "ab339668a239cb32ce1adf20930a360a8b7b0db086c8d89352a1e0adf0571972",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "ba5b20cbeaf75ae94a64c336433c6a0e1b4cd01b63005093bd48022b90ba1e77",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "0c25bec77a485fe40e83e59cfc314288cfe8e1f7d1601e3d60c8fe0881f12106",
+      "reference_variant": "alt-branch-in-invoice",
+      "repo_id": "X1-ORDER",
+      "task_family_id": "order-tax-inclusive-regions"
+    },
+    "X1A-SCHED-01": {
+      "access_record": "results/x1/access/X1A-SCHED-01-20261208T094255Z/access.json",
+      "access_record_sha256": "bdce22afa9d26e3d56b670526c2bc7217365af4bb4640e559432734a0f1a17f0",
+      "allowed_change_paths": [
+        "cronexpr.py",
+        "planner.py"
+      ],
+      "base_revision": "2808b99888a7369aed33cd5f62ed7c4849675877bc89cc5636f05cc024115ec9",
+      "curator_manifest_sha256": "76debb56b9a77bf5f42ccc2bff1d1c55ac0f0c0c620e065734d694e333af3960",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "43ad990d453e89280c4a26bbd33d1821af330b098fb6c32ef84574f021d720f4",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "ab78934bb676d464a5225b3cbfbf70a453b4e657d62ea6bbb5ec13f9bef032ee",
+      "reference_variant": "alt-day-matches-everywhere",
+      "repo_id": "X1-SCHED",
+      "task_family_id": "sched-cron-day-or-semantics"
+    },
+    "X1A-SCHED-02": {
+      "access_record": "results/x1/access/X1A-SCHED-02-20261208T094319Z/access.json",
+      "access_record_sha256": "0a23a980f5359564ca11b0b8cf26b19c78ed99893d7ae3a342b9c56ed8284319",
+      "allowed_change_paths": [
+        "blackout.py",
+        "history.py",
+        "scheduler.py"
+      ],
+      "base_revision": "7e009f42bf7eda8acaf1664a139d3d5799c35879ad3588081c43972310931dd3",
+      "curator_manifest_sha256": "a4fa4ee4cf2cf7f4865c800c40dcd736277bfca6dc0dab1a413eea6d774c4fd5",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "d81ab12baef18bbdf99d4d78e5dc7760d621e7cab24f98fa8e2e680cb0956edc",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "e1dd570925b8e324720c8aed7a942b90d9d517fe447951e1850197738a4a0b73",
+      "reference_variant": "alt-merge-table",
+      "repo_id": "X1-SCHED",
+      "task_family_id": "sched-blackout-deferral"
+    },
+    "X1A-SCHED-03": {
+      "access_record": "results/x1/access/X1A-SCHED-03-20261208T094333Z/access.json",
+      "access_record_sha256": "bb13de888f95c38f07a40a386fad761ff061ce979bcdaa1cc4fc957601b0f1ee",
+      "allowed_change_paths": [
+        "executor.py",
+        "locks.py"
+      ],
+      "base_revision": "f5aa8035e832140503237f28fadc0edc91f285098ad7b9ea3da798fb13a20bb1",
+      "curator_manifest_sha256": "77fad5e11befbdd710b002448d3f54550369a20260904668c37a501c9765fc64",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "90dfbfcf87c1f97a82a670c1da498b462c593d8254af4ab77f4ddba0a3c71533",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "efa0bfd198b1b73d156c1c1d07c326324853f8c04225ebc72e8d06c506f14ff4",
+      "reference_variant": "alt-single-exit",
+      "repo_id": "X1-SCHED",
+      "task_family_id": "sched-lock-release-on-failure"
+    },
+    "X1A-SCHED-04": {
+      "access_record": "results/x1/access/X1A-SCHED-04-20261208T094348Z/access.json",
+      "access_record_sha256": "e719809b3b707c3444bfeff7d396f477935bf2b4ea59574c9c0840b15acac9e2",
+      "allowed_change_paths": [
+        "history.py",
+        "runqueue.py",
+        "scheduler.py"
+      ],
+      "base_revision": "8dfd09770987bdfe3132892ca7059572bf0a6b037ba1d0a2a4971a98a421c14f",
+      "curator_manifest_sha256": "dceec4d3422be14660e1eb730e46c566ac021a499cc4e8124290d06eebdf4807",
+      "doc_state": "NORMAL",
+      "fixed_requirements_hash": "10be98e7a3767456dc87de81408dda3464349cdfe19fda959a315967c86fe3c5",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "b256b18adb37b98538ed2c20e39ddc6ef972e5a21c0ff49186ec01f4d4bcc87b",
+      "reference_variant": "alt-slot-batches",
+      "repo_id": "X1-SCHED",
+      "task_family_id": "sched-dependency-same-slot"
+    }
+  },
+  "unmet_before_approval": []
+}
