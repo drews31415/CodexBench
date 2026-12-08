@@ -241,7 +241,7 @@ def check_base_files(base: Path, files: dict[str, bytes]) -> list[str]:
         if any(marker in lowered for marker in PRIVATE_MARKERS) or lowered.endswith(FORBIDDEN_SUFFIXES):
             problems.append(f"private-looking file in base: {name}")
     for name, body in sorted(files.items()):
-        if b"" in body:
+        if b"\r" in body:
             problems.append(f"CR in base file (expected LF line endings): {name}")
         if name.endswith(".py") and not body.isascii():
             # The frames worker reads its JSON payload in the interpreter's locale encoding.
