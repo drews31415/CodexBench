@@ -119,3 +119,18 @@ def test_gate_counts_decisions_and_reports_public_pass_private_fail():
     result = gate.gate_all(dev, copy.deepcopy(curator))
     assert result["decisions"] == {"AWAIT_REVIEW": 1, "REVISE": 1}
     assert result["public_pass_private_fail"] == {"T1": [], "T2": ["alt-0"]}
+
+
+def test_reference_alternative_is_not_counted_under_amd02():
+    curator = curator_task()
+    curator["reference_variant"] = "alt-0"
+    result = gate.gate_task(dev_task(), curator)
+    assert result["amd02"]["alternatives_counted"] == ["alt-1"]
+    assert result["amd02"]["reason"] == "TOO_FEW_ALTERNATIVES" and result["decision"] == "REVISE"
+    curator = curator_task(alternatives=("PASS", "PASS", "PASS"))
+    curator["reference_variant"] = "alt-0"
+    result = gate.gate_task(dev_task(alternatives=(True, True, True)), curator)
+    assert result["amd02"]["alternatives_counted"] == ["alt-1", "alt-2"] and result["decision"] == "AWAIT_REVIEW"
+    curator["reference_variant"] = "partial-0"
+    with pytest.raises(ContractError):
+        gate.gate_task(dev_task(alternatives=(True, True, True)), curator)

@@ -137,8 +137,11 @@ def test_evaluate_matches_amd01_shape_and_feeds_x1_gate(setup, tmp_path, monkeyp
     assert task["variants"]["partial-fifty"]["status"] == "FAIL"
     assert task["variants"]["partial-no-floor"]["reason"] == "REGRESSION_FAILURE"
     assert task["partials_detected"] == 3 and task["alternatives_failed"] == []
+    assert task["reference_variant"] == "alt-limit"
+    # The suite writer saw alt-limit as reference/, so only alt-own-clamp counts: AMD-02 needs one more.
     gate = x1_gate.gate_all(dev, first)
-    assert gate["tasks"][TASK_ID]["decision"] == "AWAIT_REVIEW"
+    assert gate["tasks"][TASK_ID]["amd02"]["alternatives_counted"] == ["alt-own-clamp"]
+    assert gate["tasks"][TASK_ID]["decision"] == "REVISE"
     assert x1_gate.acceptance(first, second)["reason"] == "TOO_FEW_JUDGMENTS"
     monkeypatch.setattr(x1_gate, "MIN_JUDGMENTS", 1)
     assert x1_gate.acceptance(first, second)["status"] == "PASS"

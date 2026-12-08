@@ -205,9 +205,12 @@ def evaluate_kit(kit_dir: Path, *, identity=None, transport=None, root: Path = p
     changed = {path: reference[path].data for path in reference if base.get(path) != reference.get(path)}
     baseline = [_short(kit.judge({}, transport=transport)) for _ in range(2)]
     repaired = [_short(kit.judge(changed, transport=transport)) for _ in range(2)]
-    variants = {}
+    variants, reference_variant = {}, None
     for variant in preflight.materialize(kit.task_dir, variants_dir):
         variants[variant["name"]] = {"kind": variant["kind"], **_short(kit.judge(variant["files"], transport=transport))}
+        edits = {path: data for path, data in variant["files"].items() if base.get(path) is None or base[path].data != data}
+        if variant["kind"] == "alternative" and edits == changed:
+            reference_variant = variant["name"]
     alternatives = {n: v for n, v in variants.items() if v["kind"] == "alternative"}
     partials = {n: v for n, v in variants.items() if v["kind"] == "partial"}
     expected_base = {"status": "FAIL", "functional": "FAIL", "regression": "PASS", "instruction": "PASS"}
@@ -226,7 +229,9 @@ def evaluate_kit(kit_dir: Path, *, identity=None, transport=None, root: Path = p
             "environment_sha256": kit.environment_hash, "kit_hashes": hashes, "baseline": baseline, "reference": repaired,
             "variants": variants, "alternatives_failed": sorted(n for n, v in alternatives.items() if v["status"] != "PASS"),
             "partials_detected": sum(v["status"] == "FAIL" for v in partials.values()),
-            "partials_total": len(partials), "checks": checks}
+            "partials_total": len(partials), "checks": checks,
+            # The suite writer saw this alternative as reference/; x1_gate does not count it under AMD-02.
+            "reference_variant": reference_variant}
 
 
 def evaluate_all(kits: Path, dev_report: Path | None, *, before: Path | None = None, identity=None, transport=None,

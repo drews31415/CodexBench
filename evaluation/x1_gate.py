@@ -29,7 +29,7 @@ from evaluation import amd02_gate
 
 
 ACCEPTANCE_VERSION = "x0c-acceptance-v1"
-GATE_VERSION = "x1-inclusion-gate-v1"
+GATE_VERSION = "x1-inclusion-gate-v2"
 MIN_JUDGMENTS = 40
 MAX_MISSING_RATE = 0.05
 JUDGED = {"PASS", "FAIL"}
@@ -90,9 +90,19 @@ def acceptance(first: Mapping, second: Mapping) -> dict:
 
 
 def gate_task(dev: Mapping, curator: Mapping, revisions_used: int = 0) -> dict:
-    """AMD-02 BQ04·06 plus the remaining objective BQ for one task. Review (BQ14) stays open."""
-    public = {name: {"kind": v["kind"], "public_pass": v["public_pass"]} for name, v in dev["variants"].items()}
-    private = {name: {"kind": v["kind"], "status": v["status"]} for name, v in curator["variants"].items()}
+    """AMD-02 BQ04·06 plus the remaining objective BQ for one task. Review (BQ14) stays open.
+
+    The alternative the private-suite writer saw as ``reference/`` (``reference_variant``) is not an
+    independent alternative, so it is left out of the AMD-02 count; its private judgment still shows
+    up in BQ03 through the reference runs.
+    """
+    reference = curator.get("reference_variant")
+    if reference is not None and curator["variants"].get(reference, {}).get("kind") != "alternative":
+        raise ContractError(f"reference variant {reference} is not an alternative")
+    public = {name: {"kind": v["kind"], "public_pass": v["public_pass"]}
+              for name, v in dev["variants"].items() if name != reference}
+    private = {name: {"kind": v["kind"], "status": v["status"]}
+               for name, v in curator["variants"].items() if name != reference}
     strict = amd02_gate.bq04_06(public, private)
     checks = {}
     for source, names in ((dev["checks"], DEV_CHECKS), (curator["checks"], CURATOR_CHECKS)):
@@ -107,8 +117,8 @@ def gate_task(dev: Mapping, curator: Mapping, revisions_used: int = 0) -> dict:
         decision = "AWAIT_REVIEW" if not failed else "REVISE" if revisions_used < amd02_gate.MAX_REVISIONS else "HOLD"
     else:
         decision = step
-    return {"checks": checks, "failed": failed, "amd02": strict, "revisions_used": revisions_used,
-            "decision": decision}
+    return {"checks": checks, "failed": failed, "amd02": strict, "reference_variant": reference,
+            "revisions_used": revisions_used, "decision": decision}
 
 
 def gate_all(dev_report: Mapping, curator_report: Mapping, revisions: Mapping[str, int] | None = None,
