@@ -1,7 +1,8 @@
-"""Run the reviewed Smoke worker in the pinned local Docker Desktop image."""
+"""Run the reviewed worker in a pinned image on the local Docker engine."""
 
 import re
 import subprocess
+import sys
 from time import monotonic
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ RESTRICTIONS = (
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "16",
     "--memory", "128m", "--log-driver", "none",
 )
-CLI = ("docker", "--host", ENGINE)
+CLI = ("docker", "--host", "unix:///var/run/docker.sock" if sys.platform == "linux" else ENGINE)
 
 
 class CleanupUnconfirmed(RuntimeError):

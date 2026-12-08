@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV01_CHECKPOINT_SOURCE_PREPARATION_DRAFT",
+  "recorded_at": "2026-12-06T20:34:29.300057+00:00",
+  "status": "PROPOSED_CHECKER_PROFILE_AWAITING_REVIEW",
+  "launchable": false,
+  "actual_source_launches": 0,
+  "task_id": "DEV-01",
+  "condition": "B",
+  "scheduled_slot": {
+    "block_id": "DEV-01",
+    "checkpoint_id": null,
+    "condition": null,
+    "experiment_id": "followup-dev-checkpoint-20261206-draft",
+    "order_index": 1,
+    "protocol": "checkpoint",
+    "repetition": 1,
+    "slot_id": "source-1-DEV-01",
+    "slot_role": "CHECKPOINT_SOURCE",
+    "task_id": "DEV-01",
+    "variant_id": null
+  },
+  "original_schedule": {
+    "path": "configs/followup/dev-checkpoint-pilot-draft.json",
+    "sha256": "f7eaf4d95365824746a6bfc40ad561c9b4a6f0719fbd86e2df4ac80109558b8f"
+  },
+  "prior_source_outcome": {
+    "path": "results/followup-dev-readiness/dev06-v2-b-source-outcome.json",
+    "sha256": "2ee2f06c31196af1cb437758bbd10d06f0fbf82db351ddbe3bee13f8fa2699b5"
+  },
+  "prior_source_verdict": {
+    "path": "results/followup-dev-readiness/dev06-v2-frozen-patch-private-verdict.json",
+    "sha256": "91483b598ac6018539a99281ea37574a1dc010e25b2ce4c352dedbd296724bcc"
+  },
+  "original_task": {
+    "path": "benchmarks/smoke/DEV-01/task.json",
+    "sha256": "241d68487bff37b0d89386a660bc57a1612cf6a526cb817f0869ccd5f73d2af2"
+  },
+  "proposed_task": {
+    "path": "benchmarks/followup/DEV-01/task-v2.json",
+    "sha256": "8d138ed3cc78e4fb9bc6d8945096296b9470b70bb351a3b366723ad8784bf37c"
+  },
+  "public_bundle": {
+    "path": "benchmarks/smoke/DEV-01/public.json",
+    "sha256": "0c5e3780d61b8f9f8131f68d2589317107a8b55dc003d369db89da008e6effa9"
+  },
+  "baseline_revision": "a746de0213a797707899352d861b6f43738d78ef22eda1aad1a3db020469c3f1",
+  "model_free_preflight": {
+    "path": "results/followup-dev01-preflight/5f25fe5f-4a66-47c7-8f05-8f89f6f147f2/operator.json",
+    "sha256": "09058006cba461fc4cf69765ff088c591ccf0677cee1abc6006a366d4f2e15d1"
+  },
+  "proposed_checker_profile": {
+    "alternate": [
+      "PASS",
+      "PASS"
+    ],
+    "approval_ref": null,
+    "baseline": [
+      "FAIL",
+      "PASS"
+    ],
+    "id": "pilot-pure-python-docker-v1",
+    "worker_sha256": "8dbde9ba87f7f59234e999ef0ad813db4b41bdeea0c20750fbaed583455cdb1f"
+  },
+  "model_free_mapping": {
+    "approval_ref": null,
+    "check_definition_hash": "d91994ee33e1607a959051db81072b234fc2b4ce5abcdd6adec50d9c1b698708",
+    "check_id": "DEV-01-P-FUNC",
+    "end_line": 3,
+    "failure_fingerprint": "aa140bb00ec5e243c63859b6fd0cf6b8f14ef5e007fab0a3a2ff3837888382d9",
+    "file_sha256": "462598a4c3ec043d1f287113a89dfa363aefd82e4b458fd52737fa3c7b761bb7",
+    "kind": "PROPOSED_PUBLIC_TEST_ENTRY_POINT_MAPPING",
+    "observed_frame": null,
+    "path": "module.py",
+    "snapshot_id": "99f199591c64da67e0622d24ebf8fc9c88fbe92aa2d070c0cd719c1afa79892c",
+    "start_line": 1,
+    "symbol": "format_label",
+    "test_id": "tab-edges"
+  },
+  "mapping_limitation": "The entry-point mapping was verified with the original Smoke checker on a synthetic snapshot. Bind the mapping to the proposed public checker before using it to qualify live failures.",
+  "pending": [
+    "Review and approve the published worker scope and public location mapping for DEV-01.",
+    "Bind the approved profile and revised prompt to the source workflow.",
+    "Provide an approved isolated DEV-01 evaluation manifest and record scoped live execution approval."
+  ]
+}

@@ -1,0 +1,842 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "followup-swe-bench-live-public-preflight",
+  "recorded_date": "2026-12-06",
+  "status": "PUBLIC_TESTS_OBSERVED",
+  "scope": "Candidate metadata and public-file inventory for zero-model-call preflight. Candidate numbers describe preflight order.",
+  "source": {
+    "dataset": "SWE-bench-Live/SWE-bench-Live",
+    "revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+    "split": "test",
+    "dataset_url": "https://huggingface.co/datasets/SWE-bench-Live/SWE-bench-Live",
+    "revision_url": "https://huggingface.co/datasets/SWE-bench-Live/SWE-bench-Live/commit/babb27e45e072219195db7a744bbf0d3c1a36e56",
+    "evaluator_docs_url": "https://github.com/microsoft/SWE-bench-Live/blob/main/evaluation/README.md"
+  },
+  "verification": {
+    "candidate_selection": "Public dataset preview metadata cross-checked against upstream GitHub issues and public files at the specified base commits. Bug and determinism cases are first for preflight. The preview rendered some reference-diff filename headers during inspection. File evidence was checked separately at the base commit; final evaluation family selection remains a separate review.",
+    "docker_engine": "REACHABLE",
+    "docker_attempts": [
+      "docker version on the desktop-linux context",
+      "Start Docker Desktop and recheck the engine",
+      "docker info on desktop-linux and default contexts",
+      "docker desktop start --timeout 22 followed by engine version check",
+      "After the operator started Docker Desktop, docker version on desktop-linux and default contexts returned permission denied",
+      "The operator reported server version 29.9.3 in their PowerShell. This work session still received permission denied on both contexts.",
+      "The resumed local Codex session verified Docker Desktop server 29.9.3."
+    ],
+    "docker_error": null,
+    "wsl_status": "E_ACCESSDENIED",
+    "shell_dataset_access": "DNS resolution failed for huggingface.co.",
+    "local_public_tests_run": 14,
+    "model_calls": 0,
+    "image_manifest_source": "Docker Hub registry v2, public image manifests for latest; digests pinned before expanded local runs.",
+    "docker_runtime_observation": {
+      "network_mode": "none",
+      "read_only_rootfs": true,
+      "binds": null,
+      "mounts": [],
+      "container_user": "65534:65534",
+      "scope": "Observed via docker inspect on the running P03 preflight container."
+    },
+    "candidates_with_public_tests_observed": 9,
+    "local_artifact_root": "results/swe-live-public-preflight",
+    "docker_server": "29.9.3 linux/amd64",
+    "docker_archive_recovery": {
+      "candidate_ids": [
+        "SWELIVE-P04",
+        "SWELIVE-P05",
+        "SWELIVE-P07"
+      ],
+      "registry_artifacts": "Manifest, config and compressed layer SHA-256 digests verified.",
+      "docker_load": "All three local archive imports reached the 240-second timeout.",
+      "notes": "P07 ran successfully from a separate standard Docker pull. The archive imports yielded no additional preflight results.",
+      "wsl_local_load_verified": [
+        "SWELIVE-P04",
+        "SWELIVE-P06"
+      ],
+      "wsl_method": "Verify the registry manifest, config and each compressed layer against its SHA-256, build a temporary OCI archive, load it through the Ubuntu WSL Docker client, and confirm the registered manifest digest with Docker inspect.",
+      "wsl_transient_failure": "P06 initial WSL launch timed out with Wsl/Service/0x8007274c. A successful WSL startup probe preceded the successful retry."
+    },
+    "local_public_tests_run_definition": "Completed pytest invocations with a known exit code. Bootstrap errors, timeouts, and image transport failures are retained as separate attempts.",
+    "remaining_blocker": "Public preflight is complete. All selected baseline tests passed. The next natural-failure Dev pilot requires separate execution approval and a verified live profile.",
+    "peer_image_diagnostics": [
+      {
+        "candidate_id": "SWELIVE-P05",
+        "peer_candidate_id": "SWELIVE-P01",
+        "status": "PUBLIC_TESTS_OBSERVED",
+        "report": "results/swe-live-peer-image-diagnostic/20261206T123244789157Z-SWELIVE-P05.json",
+        "pytest_returncode": 0,
+        "passed_test_ids_count": 2
+      },
+      {
+        "candidate_id": "SWELIVE-P06",
+        "peer_candidate_id": "SWELIVE-P01",
+        "status": "PUBLIC_TESTS_UNVERIFIED",
+        "report": "results/swe-live-peer-image-diagnostic/20261206T123244793159Z-SWELIVE-P06.json",
+        "pytest_returncode": 2,
+        "passed_test_ids_count": null
+      },
+      {
+        "candidate_id": "SWELIVE-P08",
+        "peer_candidate_id": "SWELIVE-P07",
+        "status": "PUBLIC_TESTS_OBSERVED",
+        "report": "results/swe-live-peer-image-diagnostic/20261206T123352747916Z-SWELIVE-P08.json",
+        "pytest_returncode": 0,
+        "passed_test_ids_count": 18
+      },
+      {
+        "candidate_id": "SWELIVE-P09",
+        "peer_candidate_id": "SWELIVE-P07",
+        "status": "PUBLIC_TESTS_OBSERVED",
+        "report": "results/swe-live-peer-image-diagnostic/20261206T123352896752Z-SWELIVE-P09.json",
+        "pytest_returncode": 0,
+        "passed_test_ids_count": 24
+      }
+    ],
+    "synthetic_failure_and_cleanup": {
+      "failure_report": "results/swe-live-synthetic-preflight/20261206T123834216742Z.json",
+      "cleanup_report": "results/swe-live-synthetic-preflight/20261206T124157165594Z-cleanup.json",
+      "verified_failure_frame": "calculator.py:2",
+      "late_creation_observed": "The earlier P04 Docker run timeout left a Created container that was removed by its verified ID before the split create/start runner validation."
+    },
+    "matplotlib_native_build_attempt": {
+      "registered_candidate_id": "SWELIVE-P02",
+      "isolated_editable_import_report": "20261206T124846Z-a09b05e4.json",
+      "scratch_native_mapping_report": "20261206T125150Z-1a2a7819.json",
+      "derivative_image_created": false,
+      "diagnostic_original_image_cache_removed": true,
+      "verified_readonly_image_subpath_report": "20261206T132153Z-5ebb9309.json"
+    },
+    "disk_pressure_at_stop": {
+      "host_drive": "C:",
+      "free_bytes_observed_after_cleanup": 727080960,
+      "remaining_buildx_cache_bytes_approximate": 1448000000,
+      "scope": "Exact cache records from the stopped P02 diagnostic only. Some Buildx records remained after targeted cleanup.",
+      "preflight_containers_remaining": false
+    },
+    "latest_observed_passed_count": 77,
+    "latest_observed_failed_count": 0,
+    "conan_p09_archiving": {
+      "scoped_git_home": true,
+      "safe_directory": "/testbed",
+      "registered_observation_report": "20261206T132306Z-667ad357.json"
+    },
+    "synthetic_pytest_recovery": {
+      "comparison_summary": "results/swe-live-recovery-replay/summary-9d1dbc2f006745c29d3fa19a283c6db0.json",
+      "exploratory_no_dependency_run": "results/swe-live-recovery-replay/72173dfa-adc4-4995-82fc-430df92e78ee",
+      "baseline_case_population": "separate synthetic fixture",
+      "model_calls": 0
+    }
+  },
+  "candidates": [
+    {
+      "candidate_id": "SWELIVE-P01",
+      "upstream_id": "reata__sqllineage-565",
+      "repo_id": "reata/sqllineage",
+      "base_commit": "4c6c65e7c94b87b50f26ad7f35ac26ed26a54cee",
+      "issue_urls": [
+        "https://github.com/reata/sqllineage/issues/564"
+      ],
+      "issue_title": "Not fully processed top-level subquery in DML",
+      "issue_kind": "BUG",
+      "image_ref": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-565",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-565@sha256:9880bee3769c18f17fcd66a49eee349ecc84bf904eb3940a77bd161d2d4f770a",
+      "public_files_verified": [
+        {
+          "path": "setup.py",
+          "git_blob_sha": "12bc4acda2606805bbfffedbda5afd16e769e18e"
+        },
+        {
+          "path": "tox.ini",
+          "git_blob_sha": "d41638314c3692967da359d7f07fa44d1c48cba9"
+        },
+        {
+          "path": "tests/sql/column/test_column_select_from_subquery.py",
+          "git_blob_sha": "389b0a04113559e8f46414b1fbbfdfd81c7587ea"
+        },
+        {
+          "path": "tests/sql/table/test_insert.py",
+          "git_blob_sha": "7570cc9efcffbb2ab878640764282cfb2dbf1e49"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "tests/sql/column/test_column_select_from_subquery.py",
+        "tests/sql/table/test_insert.py"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE",
+        "git_blob_sha": "8b23445f4a55ae5f9e38055dec94b27ef2b14150",
+        "github_spdx_id": "MIT"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T115543Z-069d0434.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T115935Z-1ab3e07a.json",
+          "status": "PUBLIC_TESTS_UNVERIFIED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T120451Z-30494b6e.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 14,
+          "failed_test_ids_count": 0
+        },
+        {
+          "report": "20261206T120608Z-8b652ec2.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 14,
+          "failed_test_ids_count": 0
+        },
+        {
+          "report": "20261206T123046Z-aebc1e4f.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 14,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P02",
+      "upstream_id": "matplotlib__matplotlib-27613",
+      "repo_id": "matplotlib/matplotlib",
+      "base_commit": "83aa3e41bf9d4de308e306521e0cb3f688952942",
+      "issue_urls": [
+        "https://github.com/matplotlib/matplotlib/issues/27596"
+      ],
+      "issue_title": "[Bug]: Markers with numeric name like CARETLEFT cannot be specified using a cycler",
+      "issue_kind": "BUG",
+      "image_ref": "starryzhang/sweb.eval.x86_64.matplotlib_1776_matplotlib-27613",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.matplotlib_1776_matplotlib-27613@sha256:3cfa6e257b315e264ee4d56aa2d4765e52f6cde6804863b72dbd34af4933af18",
+      "public_files_verified": [
+        {
+          "path": "pyproject.toml",
+          "git_blob_sha": "ba090844331ed5f18776562de7817fd205d85f9b"
+        },
+        {
+          "path": "lib/matplotlib/tests/test_lines.py",
+          "git_blob_sha": "80261b0ddb199cd48c014d4890ee57c9b8b8baa2"
+        },
+        {
+          "path": "lib/matplotlib/tests/test_rcparams.py",
+          "git_blob_sha": "e3e10145533dda1df2c4f7956e5c29a1dd9b41dd"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "lib/matplotlib/tests/test_lines.py::test_marker_as_markerstyle",
+        "lib/matplotlib/tests/test_rcparams.py::test_nargs_cycler"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE/LICENSE",
+        "git_blob_sha": "ec51537db27dd4d9c9ed3cd39fd96485f3cfddea",
+        "github_spdx_id": null
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T120847Z-b830427b.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T124033Z-5de56519.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T124846Z-a09b05e4.json",
+          "status": "PUBLIC_TESTS_UNVERIFIED",
+          "pytest_returncode": 4,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T125150Z-1a2a7819.json",
+          "status": "PUBLIC_TESTS_UNVERIFIED",
+          "pytest_returncode": 4,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T131838Z-135952be.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 2,
+          "failed_test_ids_count": 0
+        },
+        {
+          "report": "20261206T132153Z-5ebb9309.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 2,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P03",
+      "upstream_id": "sphinx-doc__sphinx-11888",
+      "repo_id": "sphinx-doc/sphinx",
+      "base_commit": "882a174e48a4dfd22d4fab4b2e3b74f091b3f98e",
+      "issue_urls": [
+        "https://github.com/sphinx-doc/sphinx/issues/11887"
+      ],
+      "issue_title": "searchindex.js: parallel HTML builds may produce non-deterministic index",
+      "issue_kind": "DETERMINISM",
+      "image_ref": "starryzhang/sweb.eval.x86_64.sphinx-doc_1776_sphinx-11888",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.sphinx-doc_1776_sphinx-11888@sha256:419384af58617acd68304fb9d48af0fedb319a70d389dc7548f571ec7adadd17",
+      "public_files_verified": [
+        {
+          "path": "pyproject.toml",
+          "git_blob_sha": "dc5f374c74b9ba0da692bf71408a1bb665e34f8e"
+        },
+        {
+          "path": "tests/test_build_html.py",
+          "git_blob_sha": "0648543cce4298679a05f5419c20f19063d1f3ef"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "tests/test_build_html.py::test_html_parallel"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE.rst",
+        "git_blob_sha": "db36b190c56a7cedf5e2d217c4c6bbeb7222140e",
+        "github_spdx_id": null
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T120249Z-8e43359e.json",
+          "status": "PUBLIC_TESTS_UNVERIFIED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T120816Z-4ba52f3a.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T121155Z-848e2e59.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 1,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P04",
+      "upstream_id": "geopandas__geopandas-3132",
+      "repo_id": "geopandas/geopandas",
+      "base_commit": "fed9e57a0033dee6c18ce9da40dcd49e1211f876",
+      "issue_urls": [
+        "https://github.com/geopandas/geopandas/issues/1320"
+      ],
+      "issue_title": "Make `GeoDataFrame._to_geo` \"public\"",
+      "issue_kind": "API_REQUEST",
+      "image_ref": "starryzhang/sweb.eval.x86_64.geopandas_1776_geopandas-3132",
+      "image_ref_source": "UPSTREAM_NAMING_CONVENTION",
+      "image_digest": "starryzhang/sweb.eval.x86_64.geopandas_1776_geopandas-3132@sha256:ecdd13c67939f481494313c9361a5f4d9f8d49ae67f44d05d85beb26ffd7a007",
+      "public_files_verified": [
+        {
+          "path": "pyproject.toml",
+          "git_blob_sha": "af2cefc2896d6574ccb25292fb99f100881852f5"
+        },
+        {
+          "path": "geopandas/tests/test_geodataframe.py",
+          "git_blob_sha": "85cb3c562ef6bddf0c1e2fb44169f55735dc9597"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "geopandas/tests/test_geodataframe.py::TestDataFrame::test_to_json",
+        "geopandas/tests/test_geodataframe.py::TestDataFrame::test_geodataframe_geojson_no_bbox",
+        "geopandas/tests/test_geodataframe.py::TestDataFrame::test_geodataframe_geojson_bbox"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE.txt",
+        "git_blob_sha": "028603be2080134aa4817ed691fec3f449ffa609",
+        "github_spdx_id": "BSD-3-Clause"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T120727Z-61b00cb4.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T123211Z-2b99b370.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T123549Z-d8196028.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T123925Z-c8a60a05.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 3,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P05",
+      "upstream_id": "reata__sqllineage-524",
+      "repo_id": "reata/sqllineage",
+      "base_commit": "4adcc8f46fe9c5f919c9d942e1e1a0cf7d342cc2",
+      "issue_urls": [
+        "https://github.com/reata/sqllineage/issues/487"
+      ],
+      "issue_title": "update statement column lineage",
+      "issue_kind": "ENHANCEMENT",
+      "image_ref": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-524",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-524@sha256:f706ff2cbac92411b1233bee6acda3d7bae06088d3ffd2dc4a33953a795a0fd8",
+      "public_files_verified": [
+        {
+          "path": "setup.py",
+          "git_blob_sha": "12bc4acda2606805bbfffedbda5afd16e769e18e"
+        },
+        {
+          "path": "tests/sql/table/test_update.py",
+          "git_blob_sha": "7736e7e5534831f2f122bf8690aba9a6ac0b8ed9"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "tests/sql/table/test_update.py"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE",
+        "git_blob_sha": "8b23445f4a55ae5f9e38055dec94b27ef2b14150",
+        "github_spdx_id": "MIT"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T120726Z-808f950a.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T123423Z-ec6f5535.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 2,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P06",
+      "upstream_id": "reata__sqllineage-557",
+      "repo_id": "reata/sqllineage",
+      "base_commit": "942fcf4e5578da3f3ce22501b17fbceb5ea9c350",
+      "issue_urls": [
+        "https://github.com/reata/sqllineage/issues/528"
+      ],
+      "issue_title": "set target table column name from MetaDataProvider",
+      "issue_kind": "ENHANCEMENT",
+      "image_ref": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-557",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-557@sha256:5629db4188b68d60819bfad678e4885e89232ef3ef9ecf95e5985ceca157e2ed",
+      "public_files_verified": [
+        {
+          "path": "setup.py",
+          "git_blob_sha": "897f5b30853f03a4421ea68aab6c633c08742d2b"
+        },
+        {
+          "path": "tests/sql/table/test_insert.py",
+          "git_blob_sha": "7570cc9efcffbb2ab878640764282cfb2dbf1e49"
+        },
+        {
+          "path": "tests/sql/table/test_update.py",
+          "git_blob_sha": "7736e7e5534831f2f122bf8690aba9a6ac0b8ed9"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "tests/sql/table/test_insert.py",
+        "tests/sql/table/test_update.py"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE",
+        "git_blob_sha": "8b23445f4a55ae5f9e38055dec94b27ef2b14150",
+        "github_spdx_id": "MIT"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T121247Z-bc08bf4f.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T124426Z-a80ae7a3.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 9,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P07",
+      "upstream_id": "conan-io__conan-15377",
+      "repo_id": "conan-io/conan",
+      "base_commit": "c361744fa45be644670a8bf476d2bafccafe7f16",
+      "issue_urls": [
+        "https://github.com/conan-io/conan/issues/15371"
+      ],
+      "issue_title": "[feature] scm to conandata helper",
+      "issue_kind": "FEATURE",
+      "image_ref": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15377",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15377@sha256:a771a2f6bd3a72d9fbb0f89721694bc8cd773418cad9b7ac7f33e3c02e7ffbf5",
+      "public_files_verified": [
+        {
+          "path": "pytest.ini",
+          "git_blob_sha": "ceb01dcd0311cb2a7e944c64fc6c4e5e76b7d8d8"
+        },
+        {
+          "path": "conans/test/functional/tools/scm/test_git_get_commit.py",
+          "git_blob_sha": "076a6ccc2be8064f6470419c4291f69f7eba2e03"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "conans/test/functional/tools/scm/test_git_get_commit.py"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE.md",
+        "git_blob_sha": "1ff9c588450dd066faa1e4f134587eb6c3f5439f",
+        "github_spdx_id": "MIT"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T120248Z-a1d7dbf8.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T121325Z-3c4ded12.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 4,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P08",
+      "upstream_id": "conan-io__conan-15571",
+      "repo_id": "conan-io/conan",
+      "base_commit": "d4e7b3e1edda188c13f7c404e064cb3a98d58965",
+      "issue_urls": [
+        "https://github.com/conan-io/conan/issues/14764",
+        "https://github.com/conan-io/conan/issues/15519"
+      ],
+      "issue_title": "[feature] Recipe definition of options with medium precedence over profiles",
+      "issue_kind": "FEATURE",
+      "image_ref": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15571",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15571@sha256:cb80ca5991e8b807daf4e924a037c258829e7f6f1cd3c7e8bf1cee35313f5f10",
+      "public_files_verified": [
+        {
+          "path": "pytest.ini",
+          "git_blob_sha": "ceb01dcd0311cb2a7e944c64fc6c4e5e76b7d8d8"
+        },
+        {
+          "path": "conans/test/unittests/model/options_test.py",
+          "git_blob_sha": "447e80ca34b7f2f4cdf96495fa7f570f0806db3f"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "conans/test/unittests/model/options_test.py"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE.md",
+        "git_blob_sha": "1ff9c588450dd066faa1e4f134587eb6c3f5439f",
+        "github_spdx_id": "MIT"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T120816Z-530de315.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T122754Z-2a2f3299.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 18,
+          "failed_test_ids_count": 0
+        }
+      ]
+    },
+    {
+      "candidate_id": "SWELIVE-P09",
+      "upstream_id": "conan-io__conan-15504",
+      "repo_id": "conan-io/conan",
+      "base_commit": "c361744fa45be644670a8bf476d2bafccafe7f16",
+      "issue_urls": [
+        "https://github.com/conan-io/conan/issues/15502"
+      ],
+      "issue_title": "[feature] upload the binary package just created with `create`/`export-pkg`",
+      "issue_kind": "FEATURE",
+      "image_ref": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15504",
+      "image_ref_source": "DATASET_PREVIEW",
+      "image_digest": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15504@sha256:ba43ef6e34c894c47ebd3889f146fdba096cce72a0652b56b35649aecda2f0c5",
+      "public_files_verified": [
+        {
+          "path": "pytest.ini",
+          "git_blob_sha": "ceb01dcd0311cb2a7e944c64fc6c4e5e76b7d8d8"
+        },
+        {
+          "path": "conans/test/integration/command/export_pkg_test.py",
+          "git_blob_sha": "37642e194237b7a6d978ebc6924b1233e6f0fd0b"
+        }
+      ],
+      "public_check_argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "conans/test/integration/command/export_pkg_test.py"
+      ],
+      "eligibility_checks": {
+        "issue_metadata": "VERIFIED",
+        "base_public_files": "LOCAL_ARCHIVE_VERIFIED",
+        "docker_image": "LOCAL_BASELINE_VERIFIED",
+        "baseline_test_run": "PUBLIC_TESTS_OBSERVED",
+        "public_failure_evidence": "NO_BASELINE_TEST_FAILURE_OBSERVED",
+        "independent_evaluation_review": "PENDING",
+        "source_license_file": "VERIFIED"
+      },
+      "review_status": "PENDING",
+      "reviewer_id": null,
+      "review_at": null,
+      "source_license": {
+        "path": "LICENSE.md",
+        "git_blob_sha": "1ff9c588450dd066faa1e4f134587eb6c3f5439f",
+        "github_spdx_id": "MIT"
+      },
+      "local_preflight_attempts": [
+        {
+          "report": "20261206T121248Z-f86e7a22.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T131316Z-5d744c2f.json",
+          "status": "BLOCKED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T132154Z-8004affb.json",
+          "status": "PUBLIC_TESTS_UNVERIFIED",
+          "pytest_returncode": null,
+          "passed_test_ids_count": null,
+          "failed_test_ids_count": null
+        },
+        {
+          "report": "20261206T132306Z-667ad357.json",
+          "status": "PUBLIC_TESTS_OBSERVED",
+          "pytest_returncode": 0,
+          "passed_test_ids_count": 24,
+          "failed_test_ids_count": 0
+        }
+      ]
+    }
+  ]
+}

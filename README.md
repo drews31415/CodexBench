@@ -312,11 +312,11 @@ Main Emergency 실험 `aah-main-emergency-v2`의 결과입니다(동결 `5ef565b
 | G0 | 실제 Codex 실행, runtime probe, 격리, 독립 평가 | 통과 · [판정과 근거](docs/reports/S0_VERIFICATION.md#g0-재판정) |
 | G1 | 통합 MVP 및 A–E 정책 격리 | 통과 · [실행 및 승인 기록](docs/reports/S4_VERIFICATION.md#증거-경로-및-g1-상태) |
 | G2 | Pilot, 과제 품질 검증 및 실험 동결 | 수정 기준(AMD-01)으로 충족 · 8과제 편입, v2 동결·승인 · [G2 기록](docs/reports/G2_PREPARATION.md) |
-| G3 | 본실험 및 체크포인트 기록 확보 | v2 40/40 기록 (v1 무효 보존) · 체크포인트 NOT_RUN |
-| G4 | 분석, 비용 회계 및 한계 검토 | 분석·바이트 재현 완료 · 교차 검토자 없음(부분) |
-| G5 | 제출 패키지, 실제 사례 replay 및 재현 안내 | 보고서·README 갱신 · 공개 범위 검토와 시각화는 남음 |
+| G3 | 본실험 및 체크포인트 기록 확보 | Main v2 40/40 기록 (v1 무효 보존) · [후속 Dev](docs/evaluation/FOLLOWUP_RECOVERY_EXPERIMENT.md#종료-후-재집계와-평가기-진단) 12/12 실행, 적격 상태 0건, 실제 복구 분기 0건 |
+| G4 | 분석, 비용 회계 및 한계 검토 | Main v2·후속 Dev 집계 바이트 재현 완료 · 적격 체크포인트 0건으로 P-R2 미평가 · 교차 검토 미수행 |
+| G5 | 제출 패키지, 실제 사례 replay 및 재현 안내 | 공개 자료만으로 제출 번들과 정적 대시보드 재현 · Streamlit 앱 검증 완료 · 공개 범위 검토 대기 |
 
-현재의 문서 준비 상태는 게이트 통과를 의미하지 않습니다. 구현 증거와 평가 결과를 확보한 후 갱신합니다.
+2026-12-07 로컬 보고서에 Main 탐색 결과와 후속 Dev의 미확정 상태를 정리했습니다. G4 교차 검토와 G5 최종 승인은 미완료입니다. [로컬 마감 범위](docs/reports/FINAL_REPORT.md#87-후속-dev와-로컬-마감-범위)
 
 ## 저장소 구조
 

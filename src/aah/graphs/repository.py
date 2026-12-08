@@ -60,7 +60,14 @@ def _dotted(expr):
     return [expr.id, *reversed(suffix)] if isinstance(expr, ast.Name) else []
 
 
-def build(root: Path, snapshot: SnapshotRef, run_id: str):
+def _testcase_class(node):
+    """Static name match only: a direct base spelled ``TestCase`` or ``<module>.TestCase``."""
+    return any(_dotted(base)[-1:] == ["TestCase"] for base in node.bases)
+
+
+def build(root: Path, snapshot: SnapshotRef, run_id: str, *, unittest_classes: bool = False):
+    """``unittest_classes`` (graph policy v2) also indexes ``test_*`` methods of top-level classes
+    whose bases name ``TestCase``; the default keeps the frozen v1 rule (classes named ``Test*``)."""
     manifest = read_manifest(root, snapshot)
     if not snapshot.complete or manifest["scope_id"] != SCOPE_ID:
         raise ContractError("graph requires a complete public snapshot")
@@ -99,7 +106,8 @@ def build(root: Path, snapshot: SnapshotRef, run_id: str):
                     is_class = isinstance(obj, ast.ClassDef)
                     test = test_file and obj.name.startswith("test_") and (
                         isinstance(owner, ast.Module) or isinstance(owner, ast.ClassDef)
-                        and owner.name.startswith("Test") and "." not in prefix.rstrip("."))
+                        and (owner.name.startswith("Test") or unittest_classes and _testcase_class(owner))
+                        and "." not in prefix.rstrip("."))
                     kind = "CLASS" if is_class else "TEST_FUNCTION" if test else "FUNCTION"
                     symbol = identity(snapshot.repo_id, snapshot.snapshot_id, path, kind, qual, obj.lineno, obj.col_offset)
                     start = min([obj.lineno, *(d.lineno for d in obj.decorator_list)])

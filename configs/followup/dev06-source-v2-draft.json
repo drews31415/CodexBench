@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV06_SOURCE_REVISION_DRAFT",
+  "experiment_id": "followup-dev06-source-v2-draft",
+  "status": "DRAFT",
+  "launchable": false,
+  "task_id": "DEV-06",
+  "condition": "B",
+  "model_source_calls": 0,
+  "parent_draft": {
+    "path": "configs/followup/dev-checkpoint-pilot-draft.json",
+    "sha256": "f7eaf4d95365824746a6bfc40ad561c9b4a6f0719fbd86e2df4ac80109558b8f"
+  },
+  "v1_execution_authorization": {
+    "path": "configs/followup/dev06-source-user-authorization.json",
+    "sha256": "89a9bf35aa7ae4d4ca9a0b210f835b041ccc7f545868da80638520b74c7a249a"
+  },
+  "v1_review": {
+    "path": "configs/followup/dev06-public-review-v1.json",
+    "sha256": "28452bf5847ee39a38e20d4a456fef752f908e76cd6a067dadcbf17e71220c7b"
+  },
+  "change": "Disclose the existing public worker constraints in the fixed task instructions. Preserve the requested behavior, baseline, public test selectors, worker, policy, and proposed budget.",
+  "public_task": {
+    "path": "benchmarks/followup/DEV-06/task-v2.json",
+    "sha256": "c2ffe9219f144d4ea4950c22b03381beaaf22583a48beb4b1585eaf6edf26798"
+  },
+  "public_controls": {
+    "path": "results/followup-dev-readiness/20261206T145432Z-dev06-v2-public-controls.json",
+    "sha256": "44f7c9edfa74ce39b41286c008d6c84215973e5ab12917b1a0c11f9038a54f65"
+  },
+  "source_scope": {
+    "max_source_runs": 1,
+    "max_source_turns": 3,
+    "wall_ms": 360000,
+    "additional_payment_krw": 0
+  },
+  "pending": [
+    "Re-review the revised prompt.",
+    "Verify the live source binding and operator boundary.",
+    "Obtain an approved restricted curator evaluation manifest.",
+    "Record source execution approval for the revised draft hash."
+  ]
+}

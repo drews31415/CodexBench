@@ -10,11 +10,11 @@
 | 수행 맥락 | 잇츠 스터디 5기 · Codex 기반 AI 코딩 에이전트 구축 |
 | 연구 유형 | 실험적 시스템 연구 및 통제된 비교 실험 |
 | 연구 대상 | 단일 OpenAI Codex 에이전트, Python 저장소의 테스트 가능한 버그 수정 |
-| 작성일 | 2026-11-25 (실측 반영 2026-11-27) |
-| 문서 버전 | v0.2.0 — Main(Emergency) 실측 반영본 |
+| 작성일 | 2026-11-25 (실측 반영 2026-11-27, 로컬 결과 정리 2026-12-07) |
+| 문서 버전 | v0.2.1 — Main 실측 및 후속 Dev 결과 정리 |
 | 저자 및 소속 | 팀 확인 후 기입 |
-| 상태 | 구현·Dev 검증·Main Emergency 실험(v2) 완료. 결과는 탐색적이며 가설 판단은 결론 불충분 |
-| 최종 승인 | 운영자 1인(RH·GR·CE 겸임). G4 교차 검토자 없음 |
+| 상태 | Main Emergency v2 탐색 결과와 후속 Dev 관측을 로컬 보고서로 정리 |
+| 검토 상태 | AMD-01 운영 승인 기록 유지. G4 교차 검토 미수행, G5 최종 승인 대기 |
 
 > **읽기 안내:** 이 버전은 2026-11-27 Main Emergency 실험 `aah-main-emergency-v2`의 실측 결과를 반영한다. 1–4장과 6–7장은 사전 설계이고, 실측과 해석은 5·8–10장에 있다. 실험 원자료와 세부 표는 [RESULTS_ANALYSIS.md](RESULTS_ANALYSIS.md#25-main-주-결과--aah-main-emergency-v2-amd-01-emergency-탐색적)를 기준으로 한다. 표의 `—`는 미등록을 뜻하며 0, 실패 또는 통계적 비유의를 뜻하지 않는다.
 >
@@ -576,7 +576,20 @@ AB1–AB9 모두 수행하지 않았다(`NOT_RUN`, Emergency 생략). 구성 요
 | 판단 | 비공개 검사가 공개 명세·검사에 드러나지 않은 요구를 할 가능성. 과제 측 사후 검토 대상(결과를 보고 제외하지 않음) | snapshot이 바뀌지 않아 중복 개입 금지로 종료. 그래프 진단과 DCC 패키지는 도구 사용 오류를 바로잡지 못함 | 셸 환경 정책이 SYSTEMROOT를 제거. 사전 격리 검사는 다른 실행 경로라 결함을 못 잡음 |
 | 후속 조치 | 큐레이터 측 검사 재검토 권고 | 해당 없음(관측 기록) | 정책 수정, 검사 경로 일치, 실행 중 자동 중단 추가 후 v2 실행 |
 
-C03-A는 에이전트가 원인을 정확히 설명한 뒤 편집 없이 턴을 끝낸 사례다. A에는 복구가 없어 빈 패치로 실패했다. 시각화(FIG01–FIG10)는 작성하지 않았다.
+C03-A는 에이전트가 원인을 정확히 설명한 뒤 편집 없이 턴을 끝낸 사례다. A에는 복구가 없어 빈 패치로 실패했다. 실제 개입 사례를 제출용 시각화에서 확인할 수 있다. [복구 사례](../submission/figures/v2-recovery-cases.svg)
+
+### 8.7. 후속 Dev와 로컬 마감 범위
+
+| 기록 | 확인한 결과 | 보고 범위 |
+| --- | --- | --- |
+| Main Emergency v2 | 8개 과제 × 5조건, 독립 판정 40/40. 성공 33, 실패 7 | AMD-01 탐색 결과 |
+| 후속 Dev의 자연 실패 수집 | 6개 가족에서 source 12/12 실행. 공개 검사 통과 12, 독립 통과 7, 미확정 5 | 미확정 슬롯을 포함한 기술 통계 |
+| 자연 실패 후 공통 복구 비교 | 적격 가족 0/6, B–E 실제 분기 0건, 유효 비교쌍 0개 | P-R2 추정값과 신뢰구간 산출 불가 |
+| DEV-07·08 | 공개 스냅샷 검사, 합성 복구, Windows 작업 사본 격리, 오프라인 VM의 공개 채점 검증 | 새 과제 사전 검증, 실제 모델 호출 0회 |
+
+후속 Dev에서 독립 판정이 완료된 7건은 모두 통과했다. 예정 12건을 분모로 두고 미확정 판정을 모두 실패로 가정하면 58.3%, 모두 성공으로 가정하면 100%다. 이 범위는 결측 가정에 따른 기술 통계다. 이후 미확정 5건의 동결 패치는 오프라인 VM 공개 검사에서 모두 통과했고, 기존 독립 판정 상태는 미확정이다. [후속 실험 분석과 승인 이후 재점검](../evaluation/FOLLOWUP_RECOVERY_EXPERIMENT.md#종료-후-재집계와-평가기-진단)
+
+2026-12-07 기준 별도 독립 검토를 맡을 사람이 배정되지 않았다. 운영자 승인 기록과 남은 실행 범위는 보존했다. DEV-07·08의 실제 시작에는 별도 검토와 큐레이터 채점 매니페스트가 필요하다. [운영자 승인 기록](../../configs/followup/dev-operator-approval-20261207.json) · [큐레이터 검토 자료](../../configs/followup/dev07-dev08-curator-handoff-draft.json)
 
 ## 9. 논의 (Discussion) — 해석 계획 및 한계
 
@@ -633,7 +646,7 @@ C03-A는 에이전트가 원인을 정확히 설명한 뒤 편집 없이 턴을 
 
 ## 10. 결론 (Conclusion)
 
-본 연구는 코딩 에이전트의 작업 수행 과정에서 필요한 정보와 후속 행동을 외부에서 적응적으로 구성하는 AAH 설계를 제안한다. 코드 구조와 실행 이력의 관계를 활용하는 복구 정책, 관련성·유효성·중복·예산을 고려하는 DCC, 선택적 개입을 위한 피드백 실행 구조 및 독립 평가 설계를 하나의 시스템으로 구성하였다. 현재 확인 가능한 산출물은 연구 및 구현 계획 문서이며, 실제 동작과 성능은 검증 대상이다.
+본 연구는 코드 구조와 실행 이력을 연결한 복구 정책과 DCC를 구현해, 단일 Codex의 A–E 조건을 동일한 평가 절차로 실행했다. Main v2의 성공률은 A와 E가 각각 75%, B·C·D가 각각 87.5%였다. 같은 자연 실패 상태에서의 복구 효과는 적격 체크포인트 미확보로 산출할 수 없었다.
 
 **실증 결론 (탐색적).** 아래 결론은 G4 교차 검토 없이 운영자 1인 승인으로 작성했다.
 
@@ -657,12 +670,31 @@ C03-A는 에이전트가 원인을 정확히 설명한 뒤 편집 없이 턴을 
 | 동결 과제·환경·정책·스케줄 manifest | `configs/main/aah-main-emergency-v2-freeze.json`, 승인·접근 교체 파일 |
 | 공개 가능한 평가 과제 및 평가 절차 | `benchmarks/main_public/AAH-*`(공개 기준본·공개 검사). 비공개 검사는 저장소 밖 큐레이터 키트에 있다 |
 | 비식별 실행 로그 및 집계 데이터 | `results/`(Git 제외, 로컬 보관). 원시 로그에는 로컬 경로가 들어 있어 공개 전 비식별화가 필요 |
-| 분석 코드 및 FIG01–FIG10 실제 산출물 | `analysis/main_analysis.py --amd01 --verify`로 바이트 재현. FIG는 미작성 |
+| 분석 코드 및 제출용 그림 | `analysis/main_analysis.py --amd01 --verify`로 집계를 재현한다. [조건별 성공률](../submission/figures/v2-success-rate.svg) · [토큰](../submission/figures/v2-tokens.svg) · [대비 및 구간](../submission/figures/v2-paired-effects.svg) |
+| 사전 생성 제출 자료 | [오프라인 대시보드](../submission/dashboard.html)와 [제출 증빙](../submission/EVIDENCE_PACK.md). 공개 묶음으로 Main v1·v2 집계를 재계산할 수 있다 |
 | 라이선스, 공개 범위 및 재현 안내 | 라이선스 미정. 공개 범위 검토(OD-16) 미완료 |
 
 원시 private tests, 참조 패치, 비밀키, 개인 식별 정보와 민감한 내부 로그는 승인 및 적절한 평가 격리 없이 공개하지 않는다. 공개 데이터의 라이선스에 따라 배포 가능한 자료만 포함하며, 재현이 제한되는 부분은 보고한다.
 
 Main 제한 자료·이전 문서·Git 이력과 배포 파일, 공개 로그·시연은 OD-16의 큐레이터와 공개 범위 검토를 거친다. 공개 출처에서 변환한 AAH 판정은 공식 점수와 구분한다.
+
+로컬 작업 사본에서 Main v2와 후속 Dev 분석, 독립 검토 자료를 재확인한다. 제출 묶음 검증은 공개 데이터만 사용한다.
+
+현재 작업 사본은 Main 동결 때 기록한 코드 119개와 해시가 달라 `main_freeze --check`의 재생성 비교에서 차이가 난다. 동결 커밋 `08b1698`의 Git 아카이브에서 같은 119개 파일의 해시를 계산해 사용하면 동결 매니페스트가 바이트 단위로 일치한다. 저장된 동결 매니페스트 SHA-256은 `5ef565bd48c3a684cbbf03c3a70687f4bda7f34e3ce5ba5649cc847895142e4a`다.
+
+2026-12-07 로컬 마감 검증에서 `python -m pytest -q -m 'not live'`는 334개 통과, 5개 건너뜀, 실패 0건이었다. 이어 별도 검증 환경에 고정 버전 Streamlit 1.67.0을 설치하고 `python -m pytest -q -rs tests/integration/test_dashboard_app.py`를 실행했다. 처음에 건너뛴 5개를 포함해 대시보드 테스트 11개가 모두 통과했다.
+
+공개 제출에 사용하는 코드·데이터·문서 131개만 임시 디렉터리로 복사해 독립 재현했다. 원시 `results/`와 Git 이력 없이 공개 제출 묶음, 공개 데이터의 릴리스 해시, 정적 대시보드를 모두 검증했다. [공개 자료만 사용한 검증 기록](../../results/followup-dev-readiness/public-only-closeout-verification.json)
+
+```powershell
+$env:PYTHONPATH = Join-Path (Get-Location) 'src'
+python -m analysis.main_analysis --experiment results/main-live/aah-main-emergency-v2 --output results/analysis/aah-main-emergency-v2-amd01 --amd01 --verify
+python -m analysis.followup_pilot_analysis --verify
+python -m analysis.followup_judge_review --verify
+python -m analysis.submission_bundle verify-public
+python -m analysis.public_export verify
+python -m analysis.static_site check
+```
 
 ## 12. 학습·협업 및 심사 증빙 (제출용 부록)
 

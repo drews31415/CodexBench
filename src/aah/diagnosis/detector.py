@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 
-from aah.domain import CheckResult, CheckStatus, SnapshotRef, TriggerId, canonical_json_bytes, sha256_bytes
+from aah.domain import CheckResult, CheckStatus, ContractError, SnapshotRef, TriggerId, canonical_json_bytes, sha256_bytes
 from aah.evidence.ledger import EvidenceView
 
 
@@ -59,7 +59,8 @@ def _improved(prior: CheckResult, current: CheckResult) -> bool:
 
 
 def _search_signal(view: EvidenceView, snapshot: SnapshotRef, turn_id: str, *, search_window: int,
-                   threshold: Fraction, checks_comparable: bool, improved: bool) -> tuple[Signal | None, bool]:
+                   threshold: Fraction, checks_comparable: bool, improved: bool,
+                   min_duplicates: int | None = None) -> tuple[Signal | None, bool]:
     searches = [record for record in view.records if record.kind == "SEARCH"]
     recent = searches[-search_window:]
     if (len(recent) < search_window or recent[-1].turn_id != turn_id or not checks_comparable
@@ -80,14 +81,22 @@ def _search_signal(view: EvidenceView, snapshot: SnapshotRef, turn_id: str, *, s
                 return None, True
     keys = [(item.payload["scope"], item.payload["query"], item.payload["result_digest"]) for item in recent]
     by_query = {(scope, query) for scope, query, _ in keys}
-    if len(set(keys)) != len(by_query) or Fraction(len(keys) - len(set(keys)), len(keys)) < threshold:
+    duplicates = len(keys) - len(set(keys))
+    below = (duplicates < min_duplicates if min_duplicates is not None
+             else Fraction(duplicates, len(keys)) < threshold)
+    if len(set(keys)) != len(by_query) or below:
         return None, True
     meaning = tuple(sorted(sha256_bytes(canonical_json_bytes(key)) for key in set(keys)))
     return Signal(TriggerId.T2, tuple(record.evidence_id for record in recent), meaning), True
 
 
 def detect(view: EvidenceView, snapshot: SnapshotRef, turn_id: str, required_checks: tuple[str, ...], *,
-           repeated: int = 2, search_window: int = 6, threshold: Fraction = Fraction(67, 100)) -> Detection:
+           repeated: int = 2, search_window: int = 6, threshold: Fraction = Fraction(67, 100),
+           t2_min_duplicates: int | None = None) -> Detection:
+    """``t2_min_duplicates`` (DL-036) replaces the v1 ratio rule with an integer duplicate count
+    over the same window; ``None`` keeps ``threshold``."""
+    if t2_min_duplicates is not None and not 1 <= t2_min_duplicates < search_window:
+        raise ContractError("T2 duplicate count must fit inside the search window")
     history = defaultdict(list)
     for check in view.checks:
         if check.check_id in required_checks:
@@ -137,7 +146,7 @@ def detect(view: EvidenceView, snapshot: SnapshotRef, turn_id: str, required_che
         gaps.add("T4_COMPLETION_UNVERIFIED")
 
     stagnant, search_covered = _search_signal(
-        view, snapshot, turn_id, search_window=search_window, threshold=threshold,
+        view, snapshot, turn_id, search_window=search_window, threshold=threshold, min_duplicates=t2_min_duplicates,
         checks_comparable=bool(required_checks) and len(comparisons) == len(required_checks),
         improved=any(comparisons.values()),
     ) if snapshot.complete else (None, False)

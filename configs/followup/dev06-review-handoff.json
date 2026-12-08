@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV06_REVIEW_PREPARATION",
+  "task_id": "DEV-06",
+  "status": "PENDING_INDEPENDENT_REVIEW_AND_CURATOR_APPROVAL",
+  "launchable": false,
+  "public_review": {
+    "inputs": [
+      {
+        "path": "benchmarks/followup/DEV-06/task.json",
+        "sha256": "9c8423b03a2ee8ae6d6b90c51a2c6ba9203621d41c35d22dd09e0f54aac11540"
+      },
+      {
+        "path": "benchmarks/followup/DEV-06/base/temperature.py",
+        "sha256": "3cc2c2bbe3a485baf70ce9709bd75cdc8606f213705ad5998ed66d9a6e24776a"
+      },
+      {
+        "path": "benchmarks/followup/DEV-06/base/unit_factors.py",
+        "sha256": "a922694ef9ec659dd8f7b91614505428f033c0327592d3018a4e74789bffc108"
+      },
+      {
+        "path": "benchmarks/followup/DEV-06/base/tests/test_unit_names.py",
+        "sha256": "7c1ba3560b92a1a367cb98b3d4a4848d9821fd02edfccfd4eb1a35a328e76244"
+      },
+      {
+        "path": "benchmarks/followup/dev06_checks.py",
+        "sha256": "7d8ce6aab4338014e619f8ae9107dad27ada2613e93642798a47b7b8441b8a6e"
+      },
+      {
+        "path": "benchmarks/followup/dev06_worker.py",
+        "sha256": "b277d34cd4d65fac0df1e980580cd0fa34837e845b48b58ae21c00aa36ff9899"
+      }
+    ],
+    "baseline_revision": "670420025dcd11657a332b7e8b983a787367c7f6f0e1f2f5d0885a0287772125",
+    "baseline_frame": {
+      "line": 9,
+      "path": "unit_factors.py",
+      "sha256": "a922694ef9ec659dd8f7b91614505428f033c0327592d3018a4e74789bffc108"
+    },
+    "checks": [
+      "Check the clarity, constraints, and internal consistency of the public task.",
+      "Check whether public assertions follow from the public task and cover a functional failure and a passing regression on the baseline.",
+      "Check the reported failure location against the baseline and the public evidence.",
+      "Check that DEV-06 has a distinct task family within the pilot draft.",
+      "Return APPROVE or HOLD with reasons and a review evidence reference from a non-author reviewer."
+    ]
+  },
+  "developer_receipts": {
+    "public_baseline": {
+      "path": "results/followup-dev-readiness/20261206T134029Z-b4cbe34e-dev06-public.json",
+      "sha256": "feb93318df73dc80132ad3b03a8d7feea4388c692bcc8a98d002093276c8f50b"
+    },
+    "isolated_public_baseline": {
+      "path": "results/followup-dev-readiness/20261206T134835Z-162d5f6d-dev06-host-public.json",
+      "sha256": "42db28f4ea3f4dc3d86612e4a4fbae9dfeaf70744a26a0dd2d8d2897c216269b"
+    },
+    "native_preflight_model_free": {
+      "path": "results/followup-dev06-native-preflight/02a3de33-397f-4bff-8b96-54b5f0772f6f/preflight.json",
+      "sha256": "aa8354c4b7955bb0ec8b5666d49983dd637e152b631462b0f0b4ba8ec3a7fb12"
+    },
+    "curator_runner_public_fixture": {
+      "path": "results/followup-dev-readiness/20261206T140910Z-bfc10807-dev06-curator-public-fixture.json",
+      "sha256": "ca058a7fb32142fe4bddc6edf4d2f48ec04608150a8aea3e6c37744a558ee8b4"
+    }
+  },
+  "curator_handoff": {
+    "runner": {
+      "path": "evaluation/dev06.py",
+      "sha256": "8bb27bac9eef0e6328b8a6029319774479d7fa653f9f94823c3504e835f9e1dd"
+    },
+    "suite_format": {
+      "schema_version": "1.0",
+      "task_id": "DEV-06",
+      "groups": [
+        "functional",
+        "regression"
+      ],
+      "case_keys": [
+        "input",
+        "expected"
+      ],
+      "max_bytes": 16384,
+      "min_cases_per_group": 1,
+      "max_cases_per_group": 32
+    },
+    "manifest_argv": [
+      "python",
+      "-m",
+      "evaluation.dev06",
+      "--manifest",
+      "--suite",
+      "<restricted-absolute-path>",
+      "--suite-sha256",
+      "<sha256>"
+    ],
+    "instructions": [
+      "Run from the authorized curator environment with the project importable. Prepare and retain the suite inside the curator access boundary.",
+      "Independently verify expected outputs and validate baseline and reference behavior before approving the suite.",
+      "Return the approval ID or controlled manifest reference, approved manifest SHA-256 and boundary verification reference. Keep restricted inputs, expected outputs and reference implementation in the curator boundary."
+    ],
+    "private_verdict_status": "NOT_RUN"
+  },
+  "execution_authorization": {
+    "path": "configs/followup/dev06-source-user-authorization.json",
+    "sha256": "89a9bf35aa7ae4d4ca9a0b210f835b041ccc7f545868da80638520b74c7a249a"
+  },
+  "pilot_draft": {
+    "path": "configs/followup/dev-checkpoint-pilot-draft.json",
+    "sha256": "f7eaf4d95365824746a6bfc40ad561c9b4a6f0719fbd86e2df4ac80109558b8f"
+  },
+  "pending_records": {
+    "non_author_review_ref": null,
+    "independent_evaluation_approval_manifest_ref": null,
+    "live_source_binding_verification_ref": null
+  },
+  "review_method_note": "AMD-01 applies to aah-main-emergency-v1. This packet does not adopt its reviewer substitution for DEV-06."
+}

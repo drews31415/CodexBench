@@ -49,7 +49,8 @@ class LabelAdapter(SyntheticAdapter):
         return self._finish(request, on_event)
 
 
-def replay(scenario: str, output: Path, *, condition=Condition.D, cap=2048, adapter_type=LabelAdapter):
+def replay(scenario: str, output: Path, *, condition=Condition.D, cap=2048, adapter_type=LabelAdapter, **policy):
+    """``policy`` passes ``policy_version``/``allowed_paths`` through to the workflow."""
     if scenario not in {"repeat", "regression"}:
         raise ValueError("unknown synthetic scenario")
     with TemporaryDirectory(prefix="aah-s3-") as temp:
@@ -65,7 +66,7 @@ def replay(scenario: str, output: Path, *, condition=Condition.D, cap=2048, adap
         adapter = adapter_type(output)
         report = run(request, runtime=adapter, config=CONFIG, public_root=root, work_root=Path(temp) / "work",
                      results_root=output, limits=Limits(30_000, 3, 1, 100, 5_000), check=check,
-                     supplement_cap=cap, baseline_checks=True)
+                     supplement_cap=cap, baseline_checks=True, **policy)
         return report, adapter.requests
 
 

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV06_CURATOR_GENERATION_METHOD_AUTHORIZATION",
+  "task_id": "DEV-06",
+  "status": "METHOD_AUTHORIZED",
+  "authorization_evidence": "The operator replied “진행해” to the proposed automatic VM-only suite generation, control validation and manifest compilation, with final manifest approval left to the operator.",
+  "generator": {
+    "path": "evaluation/dev06_suite_generator.py",
+    "sha256": "d7387697fc7c26c6209d60b82ff3823c2ebe2641bcd4716697b7d3b181a4facb"
+  },
+  "public_spec": {
+    "path": "benchmarks/followup/DEV-06/task-v2.json",
+    "sha256": "c2ffe9219f144d4ea4950c22b03381beaaf22583a48beb4b1585eaf6edf26798"
+  },
+  "method": {
+    "randomness": "SystemRandom on the disconnected curator VM at first unlocked generation",
+    "expected_values": "Exact rational conversion through absolute temperature, converted to finite float for the existing evaluator",
+    "functional_cases": 31,
+    "regression_cases": 9,
+    "private_payload_custody": "Unlocked curator-controlled encrypted volume only",
+    "exported_fields": ["control status", "manifest SHA-256"],
+    "development_visibility": "The public generator and its coverage design are visible. The private suite is not supplied to development or to the experiment runtime."
+  },
+  "private_manifest_approval_ref": null,
+  "source_execution_authorization": null,
+  "launchable": false
+}

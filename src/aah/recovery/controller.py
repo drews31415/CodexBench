@@ -1,6 +1,6 @@
 """Choose a directive backed by the triggering observations and its diagnostic path."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from aah.context.candidates import Candidate, public_path, quote
 from aah.domain import ContractError, StrategyId
@@ -20,6 +20,7 @@ class Strategy:
     evidence_ids: tuple[str, ...]
     check_ids: tuple[str, ...]
     support: Candidate | None = None
+    fallback: str | None = None
 
     @property
     def targets(self):
@@ -44,7 +45,16 @@ def relation_candidate(row):
         row["evidence_ids"], path_refs=(row["support_ref"],))
 
 
-def select(detection, diagnosis, approved, *, changed_paths=()):
+def _ambiguous(rows):
+    """Policy v2: the best score is shared by candidates in different files."""
+    best = [c for c in rows if c["score"] == rows[0]["score"]]
+    return len({c["path"] for c in best}) > 1
+
+
+def select(detection, diagnosis, approved, *, changed_paths=(), allowed_paths=None):
+    """``allowed_paths`` (graph policy v2) are the task's public modifiable paths. When given, a
+    directive may only target those paths, and a best-score tie across files yields the common
+    retry. ``None`` keeps the frozen v1 rule."""
     anchors = {s.kind: set(s.anchors) for s in detection.signals}
     refs = tuple(sorted(set().union(*anchors.values())))
     default = Strategy(StrategyId.GENERIC_RETRY, refs, approved)
@@ -59,12 +69,25 @@ def select(detection, diagnosis, approved, *, changed_paths=()):
                         key=lambda c: (-c["score"], c["path"], c["candidate_id"]))
     alternatives = [c for c in candidates if {"T1", "T2"}.intersection(c["trigger_ids"]) and c["alternative"]
                     and c["path"] not in changed_paths]
-    if regression:
-        kind, row = StrategyId.REVIEW_REGRESSION, regression[0]
-    elif historical and not any(c["localized"] for c in candidates):
-        kind, row = StrategyId.REFRESH_EVIDENCE, historical[0]
-    elif alternatives:
-        kind, row = StrategyId.RELOCALIZE, alternatives[0]
+    localized = any(c["localized"] for c in candidates)
+    pools = ((StrategyId.REVIEW_REGRESSION, regression),
+             (StrategyId.REFRESH_EVIDENCE, historical if not localized else []),
+             (StrategyId.RELOCALIZE, alternatives))
+    if allowed_paths is not None:
+        allowed = set(allowed_paths)
+        outside = any(pool for _, pool in pools)
+        pools = tuple((kind, [c for c in pool if c["path"] in allowed]) for kind, pool in pools)
+        for kind, pool in pools:
+            if pool:
+                if _ambiguous(pool):
+                    return replace(default, fallback="AMBIGUOUS_TARGET")
+                break
+        else:
+            return replace(default, fallback="TARGET_OUTSIDE_ALLOWED_PATHS" if outside else None)
+    for kind, pool in pools:
+        if pool:
+            row = pool[0]
+            break
     else:
         return default
     support = relation_candidate(row)

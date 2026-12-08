@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "task_id": "DEV-07",
+  "task_family_id": "preview-policy-layer-precedence",
+  "task": "preview_enabled(name, page, profile, defaults)의 정책 값을 페이지, 프로필, 기본값 순서로 선택한다. 각 딕셔너리의 값은 불리언 또는 None이다. 키 누락과 None은 그 계층에서 상속한다는 뜻이다. 명시적 False도 값이므로 높은 계층의 False를 보존한다. 세 계층에서 값을 얻지 못하면 기존 ValueError를 유지한다. 입력을 변경하지 않는다.",
+  "mandatory_text": "preview.py와 preview_policy.py만 수정하고 preview_enabled(name, page, profile, defaults)의 호출 형식과 공개 검사 파일을 유지한다.",
+  "modules": ["preview_policy.py", "preview.py"],
+  "public_checks": {
+    "P-FUNC": "tests/test_preview.py::test_none_inherits_and_preserves_precedence",
+    "P-REG": "tests/test_preview.py::test_false_overrides_and_missing_policy_raises"
+  }
+}

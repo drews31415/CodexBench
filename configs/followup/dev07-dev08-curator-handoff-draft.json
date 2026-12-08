@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV_CURATOR_HANDOFF_REVIEW_DRAFT",
+  "status": "PUBLIC_EVALUATOR_PATH_VERIFIED",
+  "launchable": false,
+  "live_approval_ref": null,
+  "source_native_review": {
+    "path": "configs/followup/dev07-dev08-native-review-draft.json",
+    "sha256": "c01b0ad2dd65eaafe93e4d6d5483f411bb2a68ccec04e4c5cf7c830c1cd12664"
+  },
+  "evaluator": {
+    "path": "benchmarks/followup/dev_curator_evaluator.py",
+    "sha256": "405d38ff26a0d1791833fef8b28818da742b58e7d25e0ad69456addf1af6def3"
+  },
+  "host_public_controls": {
+    "path": "results/followup-dev-curator-public/preflight-a61132991a4f4c3393ef5f502222deaf.json",
+    "sha256": "c57328659e16c423694af0ce04d8c0069a4faeeb0d8234e341035a6070994874"
+  },
+  "offline_vm_public_controls": {
+    "path": "results/followup-dev-curator-public/offline-public-5d1f73e327184b5698ce1e1ce135ef31.json",
+    "sha256": "adde0c6443a25453fe276d09b92d3c86100ba691b64c239cb0c39e58de05264c"
+  },
+  "suite_scope_verified": "PUBLIC_FIXTURE",
+  "private_manifest_approvals": {
+    "DEV-07": null,
+    "DEV-08": null
+  },
+  "model_calls": 0,
+  "pending": [
+    "non-author public task and evaluation-contract review",
+    "curator-provided functional and regression bundles and restricted manifest approval",
+    "isolation evidence for the restricted-suite environment",
+    "explicit source launch approval"
+  ]
+}

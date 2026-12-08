@@ -8,13 +8,13 @@
 | 버전 | v0.1.0 |
 | 작성일 | 2026-11-25 |
 | 수행 맥락 | 잇츠 스터디 5기 — Codex 기반 AI 코딩 에이전트 구축 |
-| 상태 | 분석 파이프라인 구현·검증(2026-11-27). **Main 실측 자료 없음** — G2 잠금 미충족으로 본실험 미실행 |
+| 상태 | Main v2 탐색 분석 및 후속 Dev 기술 분석 재현 완료. 적격 체크포인트 0건으로 P-R2 미평가. G4 교차 검토 미수행 |
 | 담당 | CE 주관, RH·GR 공동 검토 (TEAM_ROLES 및 IP35 기준) |
 | 상위 기준 | EXPERIMENT_DESIGN.md §2, §6–15; EVALUATION_PROTOCOL.md §5–12, §15–16 |
 | 입력 | EXPERIMENT_LOG.md, 동결 manifest, 독립 평가 결과 및 분석용 projection |
 | 후속 산출물 | FINAL_REPORT.md, README.md 결과 영역, DEMO_SCENARIO.md 및 발표 자료 |
 
-> **주의:** 본 문서에는 실제 실험 결과가 없다. `—`는 아직 값이 등록되지 않았음을 뜻하며 0, 실패, 통계적 비유의 또는 N/A를 의미하지 않는다. 실험 종료 후 동결된 조건과 증거를 확인하여 표를 채운다. 기대 효과, 가상의 설계 예시 및 모의 실행을 실제 연구 성과로 발표하지 않는다.
+> §2의 등록표와 실측 결과는 동결 기록과 연결한다. 뒤의 작성 양식에서 `—`로 표시한 값은 미등록 상태다.
 
 ---
 
@@ -40,12 +40,13 @@ AAH의 그래프 기반 복구와 Dynamic Context Compiler(DCC)가 동일 Codex 
 | --- | --- | --- |
 | G2 실험 동결 승인 | v2 **LOCKED·실행 완료** (동결 `5ef565bd…`, 승인 `2af2d58a…`). v1 `4596afb3…`은 셸 결함으로 무효가 되어 이력으로 보존 | [AMD-01 이행 4단계](G2_PREPARATION.md#amd-01-이행-4단계-3차-편입88-동결과-실행-승인) |
 | 기술 검증 및 Pilot 결과 | Dev Pilot 25/25 독립 판정 기록 | EL-20261126-022/023, EL-20261127-001, [S5 Pilot 결과](S5_PILOT_PREPARATION.md#pilot-실환경-결과) |
-| Main E2E 결과 | **v2: 40/40 실행·독립 판정** (성공 33, 실패 7, 결측 0). 과제 평균 성공률 A 75%·B 87.5%·C 87.5%·D 87.5%·E 75%. 탐색적이며 결론 불충분. v1(성공 20/40)은 셸 결함으로 무효 | [§2.4](#24-main-실측-결과--aah-main-emergency-v1-amd-01-emergency-탐색적), EL-20261127-032 |
+| Main E2E 결과 | **v2: 40/40 실행·독립 판정** (성공 33, 실패 7, 결측 0). 과제 평균 성공률 A 75%·B 87.5%·C 87.5%·D 87.5%·E 75%. 탐색적이며 결론 불충분. v1(성공 20/40)은 셸 결함으로 무효 | [Main v2 결과](#25-main-주-결과--aah-main-emergency-v2-amd-01-emergency-탐색적), EL-20261127-032 |
 | 공통 실패 체크포인트 결과 | `NOT_RUN` | AMD-01 §7.2 조건 1·2 미충족 |
+| 후속 Dev 자연 실패 source | 12/12건 실행, 공개 검사 PASS 12건, 독립 PASS 7건·미확정 5건. 적격 과제 가족 0/6, 실제 분기 0건, D−B 산출 불가 | [후속 Dev 재집계와 평가기 진단](../evaluation/FOLLOWUP_RECOVERY_EXPERIMENT.md#종료-후-재집계와-평가기-진단) |
 | Ablation 결과 | `NOT_RUN` | Emergency 생략(AMD-01 §7.3) |
 | 독립 평가 결과 | v1·v2 각각 40/40 큐레이터 판정, 동결 manifest 해시 일치 | `results/main-live/aah-main-emergency-v1/independent/`, `…-v2/independent/` |
 | 집계 및 통계 분석 | AMD-01 설정으로 v1·v2 집계, 둘 다 `--verify` 바이트 일치 | `results/analysis/aah-main-emergency-v2-amd01/`, EL-20261127-038 |
-| G4 분석 검토 | 미수행. 1인 운영이라 교차 검토자가 없음 | — |
+| G4 분석 검토 | 미수행. 2026-12-07 기준 별도 검토자 미배정 | [로컬 마감 범위](FINAL_REPORT.md#87-후속-dev와-로컬-마감-범위) |
 
 미등록은 이 문서에서 증거를 확인하지 않았다는 뜻이다. 외부에서 실험을 수행했는지는 별도 확인이 필요하다.
 

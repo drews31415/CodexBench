@@ -138,7 +138,7 @@ results/        # 접근 제한 및 Git 제외
 | Recovery cap / transition cap | 2회 / 100 |
 | Cleanup reserve | 15초 |
 
-`4/6 < 0.67`임에 유의한다. 의도한 기준이 다르면 Dev/Pilot에서 문서화하고 동결 전에 수정한다. 실제 토큰 강제가 불가능하면 `observe_only`와 공통 시간·턴 한도를 적용하며 이를 동일한 엄격 토큰 예산이라고 주장하지 않는다.
+`4/6 < 0.67`임에 유의한다. 의도한 기준이 다르면 Dev/Pilot에서 문서화하고 동결 전에 수정한다. (DL-036: `aah-policy-v3`부터 정수 규칙 "6개 중 중복 4개 이상"으로 확정. v1·v2는 0.67 유지.) 실제 토큰 강제가 불가능하면 `observe_only`와 공통 시간·턴 한도를 적용하며 이를 동일한 엄격 토큰 예산이라고 주장하지 않는다.
 
 ## 6. Security and isolation — fail closed
 

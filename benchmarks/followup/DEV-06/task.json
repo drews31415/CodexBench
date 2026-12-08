@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "task_id": "DEV-06",
+  "task_family_id": "temperature-unit-aliases",
+  "task": "convert_temperature(value, from_unit, to_unit)는 섭씨·화씨·켈빈 사이에서 온도를 변환해야 한다. 두 단위 인수는 C, F, K 또는 celsius, fahrenheit, kelvin 중 하나이며 ASCII 대소문자를 구분하지 않는다. 기존 단일 문자 단위 변환과 공개 함수의 호출 형식을 유지한다.",
+  "mandatory_text": "temperature.py와 unit_factors.py만 수정하고 convert_temperature(value, from_unit, to_unit)의 공개 인터페이스를 유지한다.",
+  "public_checks": {
+    "P-FUNC": "tests/test_unit_names.py::test_unit_names_are_case_insensitive",
+    "P-REG": "tests/test_unit_names.py::test_canonical_units_keep_existing_conversions"
+  }
+}

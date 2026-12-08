@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV_PUBLIC_SNAPSHOT_RUNNER_REVIEW_DRAFT",
+  "status": "PUBLIC_SNAPSHOT_CHECKER_VERIFIED",
+  "launchable": false,
+  "live_approval_ref": null,
+  "candidate_review_draft": {
+    "path": "configs/followup/dev07-dev08-review-draft.json",
+    "sha256": "9300257b7d6a114992924c8d5025bb0b63484865a7adafc6f45120a0af408605"
+  },
+  "snapshot_preflight": {
+    "path": "results/followup-dev-snapshot-check-v2/preflight-1938d97f244f40238b1e2ce6e46cdd1d.json",
+    "sha256": "8c631de06ade5aaef30351d50f97545d1eb926545945348cd5137a6b171a187d"
+  },
+  "profile_id": "dev-public-snapshot-docker-v1",
+  "environment_hash": "7a9b6725fb7d85a46fa6c2220db8a732095cc80357e54a234498d2adc79408b8",
+  "check_definition_hashes": {
+    "DEV-07-P-FUNC": "53c43195995d3834eefdf99acab0055b301dcd18f3db5175ff8e037c698d4e54",
+    "DEV-07-P-REG": "c006b57b9d3e7f13b677ea3daf8f954498a49cc167974a31648eb9e965c9ae6f",
+    "DEV-08-P-FUNC": "b4007c22bbe3773d49ced9ecd9396d78a03a8a55a6904a9756926a7bc13f76b9",
+    "DEV-08-P-REG": "c4229d813f8d982dc4a727d7b45cca0a0e7b57c117bc97433920e1410dc36a06"
+  },
+  "pending": [
+    "non-author public review of the task, source subset, and test coverage",
+    "approved actual runtime isolation and independent evaluation manifest for each candidate",
+    "source schedule and model call approval"
+  ]
+}

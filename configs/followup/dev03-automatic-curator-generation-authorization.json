@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV03_AUTOMATIC_CURATOR_GENERATION_AUTHORIZATION",
+  "task_id": "DEV-03",
+  "slot_id": "source-1-DEV-03",
+  "status": "METHOD_AUTHORIZED",
+  "recorded_at": "2026-12-07T09:44:03.604801+00:00",
+  "authorization_evidence": "The operator accepted preparing a new DEV-03 encrypted vault and manifest using unattended key custody while preserving the earlier candidate.",
+  "earlier_manifest_candidate": {
+    "path": "results/followup-dev-readiness/dev03-v2-curator-manifest-candidate.json",
+    "sha256": "b0b1b1344effc1a5515ff455450b75f784b6c6d45bad1028e608e505d6cab255"
+  },
+  "public_profile_and_curator_authorization": {
+    "path": "configs/followup/dev03-public-and-curator-authorization.json",
+    "sha256": "2e3cdf0dda618b234b85193363ed95b99292390a64e6d9f3e7eeda6244e4697d"
+  },
+  "generator": {
+    "path": "evaluation/dev03_suite_generator.py",
+    "sha256": "5b5918601461542f83df0f1b21405c3529820f88f479f9a16f2b06897789fe86"
+  },
+  "install_receipt_sha256": "f53312077ab036cb669e71d173eae8c570ab493c0ff0707957a86d34fc36360c",
+  "worker_source_sha256": "f31863e7a3ad305491b0d387e7f7afc62b07107e420cb0edb3a9fa22e382f86d",
+  "seed_sha256": "be7b6c0b0f91ee84fd330ba3ddf81a0f682a89399f9f0c07804e4ed46ddae593",
+  "source_execution_authorization": null,
+  "private_manifest_approval_ref": null,
+  "launchable": false
+}

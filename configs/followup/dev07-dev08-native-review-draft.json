@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV_NATIVE_PREFLIGHT_REVIEW_DRAFT",
+  "status": "MODEL_FREE_NATIVE_PREFLIGHT_VERIFIED",
+  "launchable": false,
+  "live_approval_ref": null,
+  "snapshot_review_draft": {
+    "path": "configs/followup/dev07-dev08-snapshot-review-draft.json",
+    "sha256": "5df84f4cd59540145a55a26a4573364f2bbecba03906060e637660d5c780e244"
+  },
+  "preflight_runner": {
+    "path": "benchmarks/followup/dev_native_preflight.py",
+    "sha256": "655cf483a29e8011b387374f1dc51e18d7757701c1e71616bfd4aa229cb77279"
+  },
+  "native_preflights": {
+    "DEV-07": {
+      "path": "results/followup-dev-native-preflight/20777732-08f8-4744-8969-873b47f9fdcc/native-preflight.json",
+      "sha256": "ae96fa9c79f223b5f1d1e9534cfb30adc45cb88f22562bcd575e9c4739d48f06"
+    },
+    "DEV-08": {
+      "path": "results/followup-dev-native-preflight/71d0a9c2-aab3-4c23-a45a-3e8998d2559e/native-preflight.json",
+      "sha256": "ee3266bd25b4a0ffdb96cae197c874a6249e96c6518d4b45b7daabb94702d781"
+    }
+  },
+  "model_launches_observed": 0,
+  "model_launches_approved": 0,
+  "natural_checkpoints_observed": 0,
+  "curator_review": {
+    "DEV-07": {"reviewer": null, "independent_manifest_sha256": null, "isolation_evidence_ref": null},
+    "DEV-08": {"reviewer": null, "independent_manifest_sha256": null, "isolation_evidence_ref": null}
+  },
+  "pending": [
+    "non-author review of requirements, public checks, and supported Python syntax",
+    "restricted independent evaluator manifest and isolation evidence per task",
+    "explicit source schedule, runtime budget, and model launch approval"
+  ]
+}

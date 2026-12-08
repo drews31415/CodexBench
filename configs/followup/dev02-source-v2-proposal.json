@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV02_CHECKPOINT_SOURCE_PREPARATION_DRAFT",
+  "recorded_at": "2026-12-07T04:52:44.920636+00:00",
+  "status": "PUBLIC_PROPOSAL_VERIFIED_AWAITING_APPROVAL",
+  "launchable": false,
+  "actual_source_launches": 0,
+  "task_id": "DEV-02",
+  "condition": "B",
+  "scheduled_slot": {
+    "block_id": "DEV-02",
+    "checkpoint_id": null,
+    "condition": null,
+    "experiment_id": "followup-dev-checkpoint-20261206-draft",
+    "order_index": 2,
+    "protocol": "checkpoint",
+    "repetition": 1,
+    "slot_id": "source-1-DEV-02",
+    "slot_role": "CHECKPOINT_SOURCE",
+    "task_id": "DEV-02",
+    "variant_id": null
+  },
+  "original_schedule": {
+    "path": "configs/followup/dev-checkpoint-pilot-draft.json",
+    "sha256": "f7eaf4d95365824746a6bfc40ad561c9b4a6f0719fbd86e2df4ac80109558b8f"
+  },
+  "prior_source_outcome": {
+    "path": "results/followup-dev-readiness/dev01-v2-b-source-outcome.json",
+    "sha256": "c8aede8a5f6db9eb2baba315032e03f41f320d52f90693a6306cdaf1d4f6a79f"
+  },
+  "prior_source_verdict": {
+    "path": "results/followup-dev-readiness/dev01-v2-frozen-patch-private-verdict.json",
+    "sha256": "2f0eabbe1074ab0a144a4da76a93a3baba144f081295da318732e7296ddb95ab"
+  },
+  "public_task_v2": {
+    "path": "benchmarks/followup/DEV-02/task-v2.json",
+    "sha256": "45fa71d1f164f6a2805d07d3392f5df82a6496cd4f65fb42a4a26a7fd3739909"
+  },
+  "baseline_revision": "a9fe2797165aa3eab3d0e4b2b67e3ea3e901d05536dfab802ef908e46338f9d1",
+  "public_checks_sha256": "a5ba2cf259ca6fd238081c0f6965ce8dd598f4c8872fade098011d26736c88d0",
+  "worker": {
+    "id": "pilot-pure-python-docker-v1",
+    "sha256": "8dbde9ba87f7f59234e999ef0ad813db4b41bdeea0c20750fbaed583455cdb1f"
+  },
+  "native_preflight": {
+    "path": "results/followup-dev02-preflight/07cf18ee-18ec-4474-9b3c-f679499eb21c/operator.json",
+    "sha256": "b8c44a0ba82c8176058d07072c905348a57ffc3ed63089705f8fdeec2c3241ef"
+  },
+  "public_evaluator_controls": {
+    "path": "results/followup-dev-readiness/dev02-v2-evaluator-public-controls.json",
+    "sha256": "0223bec09312ff41ebf31544667f90287bd9aa845f85a54261d1478a41fd5804"
+  },
+  "public_location_candidate": {
+    "approval_ref": null,
+    "check_definition_hash": "151855edff7214af88d59d8e092d0d5d56b020b4dd3acc966c481866c1c8261c",
+    "check_id": "DEV-02-P-FUNC",
+    "end_line": 3,
+    "failure_fingerprint": "704e65f17c4825027150377d14335fe847c9e014ac5d4f48bd538c9001304ff7",
+    "file_sha256": "e602136181881777ae86325bbba1d37ae263343421c5de32d3f375c6b526cfc9",
+    "observed_frame": null,
+    "path": "module.py",
+    "snapshot_id": "64c6a767ad4f39f24823b344603eb6f5c3199f1ec28fd61116c5fce383840a31",
+    "start_line": 1,
+    "symbol": "is_live",
+    "test_id": "at-expiry"
+  },
+  "checker_approval_ref": null,
+  "private_manifest_approval_ref": null,
+  "source_execution_authorization": null
+}

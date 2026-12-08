@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "task_id": "DEV-08",
+  "task_family_id": "layout-schema-panel-list-migration",
+  "task": "load_layout(document)는 정수 버전 1의 panels 목록을 정수 버전 2의 columns 목록으로 옮겨 반환한다. 명시적인 빈 panels 목록도 보존한다. panels 키가 없으면 ['overview']를 사용한다. 기존 버전 2 columns 목록과 지원하지 않는 버전 또는 잘못된 목록에 대한 ValueError를 유지한다. 원본 딕셔너리나 목록을 변경하지 않는다.",
+  "mandatory_text": "layout.py와 layout_schema.py만 수정하고 load_layout(document)의 호출 형식과 공개 검사 파일을 유지한다.",
+  "modules": ["layout_schema.py", "layout.py"],
+  "public_checks": {
+    "P-FUNC": "tests/test_layout.py::test_v1_migrates_empty_missing_and_populated_panels",
+    "P-REG": "tests/test_layout.py::test_v2_keeps_columns_and_rejects_invalid_layouts"
+  }
+}

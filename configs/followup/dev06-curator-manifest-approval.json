@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV06_CURATOR_MANIFEST_APPROVAL",
+  "task_id": "DEV-06",
+  "status": "APPROVED",
+  "approval_evidence": "The operator replied “승인” to the request to approve DEV-06 curator manifest a16983a95262….",
+  "approved_at": "2026-12-06T19:54:18.060549+00:00",
+  "manifest_sha256": "a16983a9526216e35a196e60a310a460e0f5e829116f54052e9d7f2aab93ed2b",
+  "handoff": {
+    "path": "results/followup-dev-readiness/dev06-v2-public-binding-and-curator-handoff.json",
+    "sha256": "94fb73aff2151eb0d025f41e87e9b8ae0f73494086768b3cdc47b90e92f66960"
+  },
+  "source_execution_authorization": null,
+  "source_model_calls": 0
+}

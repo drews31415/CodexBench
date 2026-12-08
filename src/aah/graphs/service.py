@@ -15,10 +15,12 @@ class GraphUnavailable(RuntimeError):
     """Graph computation failed while the common evidence is still usable."""
 
 
-def update(snapshot, history, view, detection, *, approved, store, deadline=None, clock=monotonic):
+def update(snapshot, history, view, detection, *, approved, store, deadline=None, clock=monotonic,
+           unittest_classes=False):
     start = clock()
     try:
-        repositories = [repository.build(store.root / "artifacts", ref, store.run_id) for ref in history.values()]
+        repositories = [repository.build(store.root / "artifacts", ref, store.run_id, unittest_classes=unittest_classes)
+                        for ref in history.values()]
         events = execution.build(view, store.run_id, snapshot.snapshot_id, approved)
         graph = mapping.link(repositories, events)
         built = clock()

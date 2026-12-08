@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV_CHECKPOINT_CANDIDATE_REVIEW_DRAFT",
+  "experiment_id": "followup-dev-candidates-20261207-draft",
+  "status": "PUBLIC_CONTROLS_VERIFIED",
+  "launchable": false,
+  "live_approval_ref": null,
+  "prior_source_summary": {
+    "path": "results/followup-dev-readiness/dev-checkpoint-pilot-source-summary.json",
+    "sha256": "47ba1814f4cae79ad1ce06c23c0747e50507de0a47e0f5995c7ee3c06e535530"
+  },
+  "public_preflight": {
+    "path": "results/followup-dev-candidates-v2/preflight-c6d481929c954bccb076351eaab03000.json",
+    "sha256": "4ff36a5e5af3d16608c7b51f3353754d7f49bab32c7134172a206307faf85737"
+  },
+  "candidates": {
+    "DEV-07": {
+      "task_family_id": "preview-policy-layer-precedence",
+      "task": {
+        "path": "benchmarks/followup/DEV-07/task.json",
+        "sha256": "998f7c971baa4e57f7b2f3e0aa901c1ae2a32beb2a3cec71bd3f161740eba725"
+      },
+      "baseline_revision": "86b10c824bce3909fcf70ab4f4a119dc2e73d6ed27ecb5ff3ce72f08dbc9d731"
+    },
+    "DEV-08": {
+      "task_family_id": "layout-schema-panel-list-migration",
+      "task": {
+        "path": "benchmarks/followup/DEV-08/task.json",
+        "sha256": "df98a08650a2f101dce64a37852f7190c99bc36ba5f4ec8bbdefaed6acb1e316"
+      },
+      "baseline_revision": "887f6f0545546826c602f78e18f407db2fbcaea0f9288705c87eddd04a76ec58"
+    }
+  },
+  "proposed_source_condition": "B",
+  "proposed_source_order": [
+    {"task_id": "DEV-07", "repetition": 1},
+    {"task_id": "DEV-08", "repetition": 1},
+    {"task_id": "DEV-07", "repetition": 2},
+    {"task_id": "DEV-08", "repetition": 2}
+  ],
+  "second_source_only_if_no_eligible_first_checkpoint": true,
+  "natural_checkpoints_observed": 0,
+  "max_eligible_families_from_this_draft": 2,
+  "prior_readiness_target_families": 4,
+  "model_calls_approved": 0,
+  "pending": [
+    "non-author review of the public task, test quality and family disjointness",
+    "live-ready public observation of isolated candidate snapshots under the same check contract",
+    "curator-side independent evaluation and fixed manifest review",
+    "source launch bounds, runtime isolation evidence and explicit approval for the new schedule",
+    "separate branch plan approval after capture of an eligible natural checkpoint"
+  ]
+}

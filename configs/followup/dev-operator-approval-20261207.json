@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV_FOLLOWUP_OPERATOR_APPROVAL",
+  "operator_approval_status": "RECORDED",
+  "recorded_date_kst": "2026-12-07",
+  "authorization_evidence": "내 승인 필요한거 다 승인하니까 안한거 다 진행해.",
+  "source_scope": {
+    "candidate_review_draft": {
+      "path": "configs/followup/dev07-dev08-review-draft.json",
+      "sha256": "9300257b7d6a114992924c8d5025bb0b63484865a7adafc6f45120a0af408605"
+    },
+    "curator_handoff_draft": {
+      "path": "configs/followup/dev07-dev08-curator-handoff-draft.json",
+      "sha256": "2ef3371022e5665401ec0361b133aa18faa509608fc1e0bf253024ab5f5563e2"
+    },
+    "condition": "B",
+    "max_source_slots": 4,
+    "max_native_model_launches_per_slot": 1,
+    "max_native_turn_ms": 105000,
+    "max_source_wall_ms_per_slot": 360000,
+    "source_recovery_branches": 0,
+    "additional_payment_krw": 0
+  },
+  "existing_frozen_recheck_scope": {
+    "review_packet": {
+      "path": "results/followup-dev-readiness/dev-checkpoint-independent-review-packet.json",
+      "sha256": "b918a0efbdca99f8a2659a39d58c35351707a54ca08e266636cbd27e10a44ce3"
+    },
+    "model_calls": 0,
+    "additional_payment_krw": 0,
+    "candidate_for_independent_eligibility_review": "source-1-DEV-04",
+    "other_slots_status": "UNRESOLVED_CAUSE",
+    "original_patch_and_manifest_required": true
+  },
+  "activation": {
+    "launchable": false,
+    "non_author_public_review": null,
+    "restricted_suite_manifest_approvals": {
+      "DEV-07": null,
+      "DEV-08": null
+    },
+    "existing_recheck_eligible_signed_slots": [],
+    "existing_recheck_curator_admission": null
+  }
+}

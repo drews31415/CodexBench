@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "task_id": "DEV-01",
+  "task": "format_label(text)는 문자열 양끝의 유니코드 공백을 제거하고 내부 문자와 공백을 보존해야 한다.",
+  "mandatory_text": "module.py만 수정하고 format_label(text)의 공개 인터페이스를 유지한다. UTF-8로 저장하고 8,192바이트 이하로 유지한다.\n\n격리 검사기는 모듈 최상위에서 함수 정의, 리터럴 상수에 대한 일반 대입과 문자열을 실행한다. 함수 안에서는 대입, 조건문, for, try/except, break, continue, pass, return 및 표현식을 사용할 수 있다. 표현식에는 리터럴, 변수, 인덱싱과 슬라이스, 목록·딕셔너리·집합 컴프리헨션 및 제너레이터 표현식, 비교·논리·산술 연산을 사용할 수 있다. 가져오기, 클래스, while, 거듭제곱과 비트 시프트는 허용하지 않는다. 함수에 데코레이터, 기본값, 위치 전용·키워드 전용·가변 매개변수를 사용하지 않으며, 식별자에 연속 밑줄 두 개를 쓸 수 없다. 직접 호출은 모듈 최상위에 정의한 함수와 abs, all, any, bool, dict, enumerate, int, isinstance, len, list, max, min, range, reversed, set, sorted, str, sum, tuple, zip, ValueError, TypeError에 한한다. 속성 접근은 append, count, endswith, extend, fromkeys, get, index, isascii, isdecimal, isdigit, items, keys, lower, lstrip, replace, rstrip, setdefault, split, startswith, strip, values의 읽기와 호출에 한한다. 호출에 **kwargs 펼치기를 사용할 수 없다. 지원하지 않는 제출의 검사는 미실행으로 기록한다.",
+  "approved_check_ids": ["DEV-01-P-FUNC", "DEV-01-P-REG"]
+}

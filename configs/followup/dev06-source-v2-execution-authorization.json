@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV06_V2_SOURCE_EXECUTION_AUTHORIZATION",
+  "status": "AUTHORIZED",
+  "task_id": "DEV-06",
+  "approved_draft_sha256": "273fa0b9e85b578f7d17abc2a7275dfbc8d8828eb61bba17cebb25baf066e2c0",
+  "curator_manifest_sha256": "a16983a9526216e35a196e60a310a460e0f5e829116f54052e9d7f2aab93ed2b",
+  "source_scope": {
+    "condition": "B",
+    "task_id": "DEV-06",
+    "max_source_runs": 1,
+    "max_source_turns": 3,
+    "wall_ms": 360000,
+    "additional_payment_krw": 0
+  },
+  "max_fresh_cli_dispatches": 1,
+  "authorization_evidence": "The operator replied “이어서 진행” to the explicit request to execute one initial DEV-06 v2 B Codex invocation for checkpoint acquisition, with a 360-second wall limit and zero additional payment.",
+  "approved_at": "2026-12-06T20:02:17.033534+00:00",
+  "launch_readiness": {
+    "path": "results/followup-dev-readiness/dev06-v2-source-launch-readiness.json",
+    "sha256": "d32636bbc825673ad3727aff300d2b10edf36cfab70d29d3e310ae3b987dd3ae"
+  }
+}

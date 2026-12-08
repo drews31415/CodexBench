@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "kind": "NON_AUTHOR_AI_PUBLIC_REVIEW",
+  "task_id": "DEV-06",
+  "reviewer": "dev06_public_review",
+  "context": "Separate reviewer without inherited author conversation, restricted to allowlisted public material.",
+  "verdict": "APPROVE",
+  "scope": "Public prompt and worker constraints alignment, public controls, v1 HOLD resolution",
+  "previous_review": {
+    "path": "configs/followup/dev06-public-review-v1.json",
+    "sha256": "28452bf5847ee39a38e20d4a456fef752f908e76cd6a067dadcbf17e71220c7b"
+  },
+  "revised_draft": {
+    "path": "configs/followup/dev06-source-v2-draft.json",
+    "sha256": "273fa0b9e85b578f7d17abc2a7275dfbc8d8828eb61bba17cebb25baf066e2c0"
+  },
+  "reviewed_task": {
+    "path": "benchmarks/followup/DEV-06/task-v2.json",
+    "sha256": "c2ffe9219f144d4ea4950c22b03381beaaf22583a48beb4b1585eaf6edf26798"
+  },
+  "reviewed_public_controls": {
+    "path": "results/followup-dev-readiness/20261206T145432Z-dev06-v2-public-controls.json",
+    "sha256": "44f7c9edfa74ce39b41286c008d6c84215973e5ab12917b1a0c11f9038a54f65"
+  },
+  "basis": [
+    "The revised prompt discloses worker restrictions and retains the original behavior and test selectors.",
+    "Two distinct public implementations pass and the partial edit fails functional verification.",
+    "Both baseline rounds retain the same functional failure, regression pass and failure location."
+  ],
+  "review_notes": [
+    "Worker call-name discovery uses top-level functions, and ordinary assignment uses =.",
+    "The existing public checker still validates the common v1 check definition. Live v2 source binding remains pending."
+  ],
+  "developer_preflight": {
+    "path": "results/followup-dev06-native-preflight/b2d91043-f4b1-46a1-ad0f-5d8c6ba07b0a/preflight.json",
+    "sha256": "bab68570ed8d8fde947437bab3b8d0fb3a5f85ae2e83ead27263c6004dce0f6c"
+  },
+  "independent_evaluation_approval_manifest_ref": null,
+  "private_verdict_status": "NOT_RUN",
+  "model_source_calls": 0,
+  "launchable": false
+}

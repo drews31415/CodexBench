@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "kind": "DEV01_PUBLIC_CHECKER_CHANGE_AUTHORIZATION",
+  "task_id": "DEV-01",
+  "status": "APPROVED",
+  "approved_at": "2026-12-06T20:38:33.626398+00:00",
+  "approval_evidence": "The user's affirmative reply approved the Pilot public checker and disclosure of its Python scope for DEV-01 v2.",
+  "proposal_sha256": "f9b50952def8864f0f5f308bd767ca940090c8cb4d97b79446ae03953f6c403d",
+  "task_sha256": "8d138ed3cc78e4fb9bc6d8945096296b9470b70bb351a3b366723ad8784bf37c",
+  "worker_sha256": "8dbde9ba87f7f59234e999ef0ad813db4b41bdeea0c20750fbaed583455cdb1f",
+  "live_source_authorization": null
+}

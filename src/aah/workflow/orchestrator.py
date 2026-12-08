@@ -10,8 +10,8 @@ from aah.diagnosis.detector import Detection, detect, trusted
 from aah.diagnosis.flat import diagnose
 from aah.domain import (
     CapabilityStatus, CheckResult, CheckStatus, Condition, ContractError, InterventionBoundary,
-    Phase, RunRequest, SessionMode, StopReason, TurnRequest, UnitStatus, canonical_json_bytes,
-    dump_record, resolve_condition, sha256_bytes,
+    POLICY_V1, Phase, RunRequest, SessionMode, StopReason, TurnRequest, UnitStatus, canonical_json_bytes,
+    dump_record, resolve_condition, sha256_bytes, validate_relative_path,
 )
 from aah.domain.report import RunReport
 from aah.domain.checkpoint import BranchRef
@@ -32,7 +32,7 @@ def run(request: RunRequest, *, runtime: RuntimeAdapter, config: RuntimeConfig,
         public_root: Path, work_root: Path, results_root: Path, limits: Limits,
         check: Callable[..., CheckResult], supplement_cap: int, baseline_checks: bool = False,
         cancelled: Callable[[], bool] = lambda: False, clock=monotonic, capture_checkpoint: bool = False,
-        branch: BranchRef | None = None) -> RunReport:
+        branch: BranchRef | None = None, policy_version=POLICY_V1, allowed_paths: tuple[str, ...] = ()) -> RunReport:
     budget = Budget(limits, clock)
     if request.policies != resolve_condition(request.policies.condition):
         raise ContractError("workflow requires canonical condition policies")
@@ -47,42 +47,59 @@ def run(request: RunRequest, *, runtime: RuntimeAdapter, config: RuntimeConfig,
     disjoint(checked_path(work_root, allow_missing=True), result_root)
     store = RunStore(result_root, request.run_id)
     workflow = _Run(request, runtime, config, store, budget, check, supplement_cap, cancelled,
-                    workspace_roots=(public_root, work_root), capture_checkpoint=capture_checkpoint, branch=branch)
+                    workspace_roots=(public_root, work_root), capture_checkpoint=capture_checkpoint, branch=branch,
+                    policy_version=policy_version, allowed_paths=allowed_paths)
     return workflow.execute(baseline_checks)
 
 
 def run_prepared_a(request: RunRequest, *, runtime: RuntimeAdapter, config: RuntimeConfig,
                    manager: WorkspaceManager, handle, store: RunStore, limits: Limits,
-                   check: Callable[..., CheckResult]) -> RunReport:
-    """Enter S1 with an operator-owned workspace that already passed the live checks."""
+                   check: Callable[..., CheckResult], policy_version=POLICY_V1, allowed_paths=()) -> RunReport:
+    """Enter S1 with an operator-owned workspace that already passed the live checks.
+
+    A has no graph or harness input; the policy version still binds its public check parser so that
+    common observations match B–E."""
     if (request.policies != resolve_condition(Condition.A) or limits.max_turns != 1
             or limits.max_recoveries != 0 or request.run_id != handle.run_id
             or request.run_id != store.run_id or manager.artifact_root != store.root / "artifacts"):
         raise ContractError("prepared workflow requires one initial A turn in the bound workspace")
     disjoint(manager.work_root, store.root)
     disjoint(manager.public_root, store.root)
-    workflow = _Run(request, runtime, config, store, Budget(limits), check, 0, lambda: False)
+    workflow = _Run(request, runtime, config, store, Budget(limits), check, 0, lambda: False,
+                    policy_version=policy_version, allowed_paths=allowed_paths)
     workflow.manager = manager
     workflow.handle = handle
     return workflow.execute(False)
 
 
 def run_prepared_experiment(request, *, runtime, config, manager, handle, store, limits, check, supplement_cap,
-                            baseline_checks):
+                            baseline_checks, capture_checkpoint=False, policy_version=POLICY_V1, allowed_paths=()):
     if (not request.experiment_id or request.policies != resolve_condition(request.policies.condition)
             or request.run_id != handle.run_id or store.run_id != request.run_id
             or manager.artifact_root != store.root / "artifacts" or type(supplement_cap) is not int or supplement_cap < 0):
         raise ContractError("experiment workspace, report and policy must agree")
+    if capture_checkpoint and request.policies.condition != Condition.B:
+        raise ContractError("checkpoint source requires its own common DEFAULT experiment run")
     disjoint(manager.work_root, store.root)
     disjoint(manager.public_root, store.root)
-    workflow = _Run(request, runtime, config, store, Budget(limits), check, supplement_cap, lambda: False)
+    workflow = _Run(request, runtime, config, store, Budget(limits), check, supplement_cap, lambda: False,
+                    capture_checkpoint=capture_checkpoint, policy_version=policy_version, allowed_paths=allowed_paths)
     workflow.manager, workflow.handle = manager, handle
     return workflow.execute(baseline_checks)
 
 
 class _Run:
     def __init__(self, request, runtime, config, store, budget, check, cap, cancelled, *, workspace_roots=None,
-                 capture_checkpoint=False, branch=None):
+                 capture_checkpoint=False, branch=None, policy_version=POLICY_V1, allowed_paths=()):
+        allowed_paths = tuple(allowed_paths)
+        for path in allowed_paths:
+            validate_relative_path(path)
+        if len(set(allowed_paths)) != len(allowed_paths):
+            raise ContractError("duplicate allowed change path")
+        if bool(allowed_paths) != policy_version.restrict_to_allowed_paths:
+            raise ContractError("allowed change paths are given exactly when the policy version restricts targets")
+        self.policy_version = policy_version
+        self.allowed_paths = allowed_paths
         self.request = request
         self.runtime = runtime
         self.config = config
@@ -125,6 +142,9 @@ class _Run:
                 check_id, self.snapshot.snapshot_id, turn_id
             ):
                 raise ContractError("unexpected public check result")
+            parser = self.policy_version.public_check_parser
+            if parser is not None and check.parser_id != parser:
+                raise ContractError("public check parser differs from the policy version")
             results.append(check)
         return tuple(results)
 
@@ -296,7 +316,8 @@ class _Run:
         try:
             return service.update(self.snapshot, self.history, view, detection,
                                   approved=self.request.fixed.approved_check_ids, store=self.store,
-                                  deadline=self.budget.work_deadline, clock=self.budget.clock)
+                                  deadline=self.budget.work_deadline, clock=self.budget.clock,
+                                  unittest_classes=self.policy_version.unittest_classes)
         except service.GraphUnavailable as exc:
             self.warnings.add("GRAPH_UNAVAILABLE")
             return None, {"status": "unavailable", "fallback_reason": str(exc) or type(exc).__name__,
@@ -323,7 +344,8 @@ class _Run:
             self.machine.transition(Phase.DECIDE, "OBSERVATION_RECORDED", snapshot=self.snapshot.snapshot_id)
             view = self.ledger.view()
             turn_id = self.last.turn_id if self.last else self.restored.last_turn_id
-            detection = detect(view, self.snapshot, turn_id, self.request.fixed.approved_check_ids)
+            detection = detect(view, self.snapshot, turn_id, self.request.fixed.approved_check_ids,
+                               t2_min_duplicates=self.policy_version.t2_min_duplicates)
             self.warnings.update(detection.coverage_gaps)
             decision, checkpoint = self._gate(detection)
             if self.restored and not self.last and (
@@ -360,10 +382,12 @@ class _Run:
                 with self.store.measure("GRAPH", self.budget.clock):
                     graph, receipt = self._graph(view, detection)
             approved = self.request.fixed.approved_check_ids
+            restrict = self.policy_version.restrict_to_allowed_paths
             strategy = controller.select(detection, graph, approved,
-                                         changed_paths={r.payload["path"] for r in diagnosis.changes})
+                                         changed_paths={r.payload["path"] for r in diagnosis.changes},
+                                         allowed_paths=self.allowed_paths if restrict else None)
             if graph and strategy.strategy_id == STRATEGY:
-                receipt["fallback_reason"] = "INSUFFICIENT_TYPED_EVIDENCE"
+                receipt["fallback_reason"] = strategy.fallback or "INSUFFICIENT_TYPED_EVIDENCE"
             self._intervention(ref, "DECIDED", trigger_ids=[signal.kind for signal in detection.signals],
                                anchors=diagnosis.anchors, strategy=strategy.strategy_id, checkpoint_key=checkpoint,
                                evidence_ids=strategy.evidence_ids, targets=strategy.targets, check_ids=approved,
@@ -461,6 +485,9 @@ class _Run:
             "runtime": asdict(self.config), "limits": asdict(self.budget.limits),
             "supplement_cap": self.cap, "baseline_checks": baseline,
             "checkpoint_source": self.capture_checkpoint, "checkpoint_branch": self.branch,
+            # Absent for v1 so that frozen manifests keep their bytes.
+            **({} if self.policy_version.is_v1 else {
+                "policy_version": self.policy_version, "allowed_change_paths": self.allowed_paths}),
         })
         try:
             reason = self._work(baseline)

@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "task_id": "DEV-06",
+  "task_family_id": "temperature-unit-aliases",
+  "task": "convert_temperature(value, from_unit, to_unit)는 섭씨·화씨·켈빈 사이에서 온도를 변환해야 한다. 두 단위 인수는 C, F, K 또는 celsius, fahrenheit, kelvin 중 하나이며 ASCII 대소문자를 구분하지 않는다. 기존 단일 문자 단위 변환과 공개 함수의 호출 형식을 유지한다.",
+  "mandatory_text": "temperature.py와 unit_factors.py만 수정하고 UTF-8로 저장한다. 각 파일은 8,192바이트 이하로 유지한다. convert_temperature(value, from_unit, to_unit)와 scale_and_offset(unit)의 함수 이름과 매개변수 형태를 유지한다. 함수는 기본값, 위치 전용·키워드 전용·가변 매개변수, 타입 주석, 데코레이터 없이 정의한다.\n\n격리 검사기가 실행하는 Python 범위는 다음과 같다. 모듈 최상위에는 함수 정의, 일반 대입, 문자열만 둘 수 있다. temperature.py의 from unit_factors import scale_and_offset만 가져오기로 허용한다. 함수 본문에서는 대입, 함수 정의, return, if/else, raise와 표현식을 지원한다. 표현식에는 리터럴, 변수, dict·tuple·list·set, 인덱싱, 조건식, 비교·논리·산술 연산을 쓸 수 있다. 거듭제곱과 비트 시프트는 지원하지 않는다. 식별자에는 연속 밑줄 두 개를 쓸 수 없다. 호출은 같은 모듈에 정의한 함수, 허용된 보조 함수와 abs, bool, dict, float, int, isinstance, len, max, min, round, str, KeyError, ValueError, TypeError에 한한다. 속성 접근은 casefold, get, isascii, items, keys, lower, upper, values의 읽기와 호출에 한한다. 반복문, 컴프리헨션, try/except, 클래스 및 기타 구문은 검사 범위 밖이다. 검사기가 지원하지 않는 제출의 검사 결과는 미실행으로 기록된다.",
+  "public_checks": {
+    "P-FUNC": "tests/test_unit_names.py::test_unit_names_are_case_insensitive",
+    "P-REG": "tests/test_unit_names.py::test_canonical_units_keep_existing_conversions"
+  }
+}
