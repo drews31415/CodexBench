@@ -20,3 +20,11 @@ public_data/** -text
 docs/dashboard/** -text
 docs/index.html -text
 docs/.nojekyll -text
+# Follow-up Dev inputs are content-pinned like the other Dev inputs.
+benchmarks/followup/** text eol=lf
+# X0–X1 records and judge code whose SHA-256 is recorded in DECISION_LOG keep their exact bytes.
+docs/project/AMENDMENT_02_STRICT_ALTERNATIVE_GATE.md -text
+docs/project/X1_*.md -text
+evaluation/amd02_gate.py -text
+evaluation/x1_gate.py -text
+evaluation/x1_curator.py -text
