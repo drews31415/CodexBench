@@ -7,5 +7,6 @@
   "task": "악센트와 대소문자 차이를 무시하고 검색하며, 강조 표시는 원문 단어에 정확히 붙인다. (1) textnorm.fold(text)는 NFKD 정규화를 한 뒤 결합 문자(unicodedata.combining이 0이 아닌 문자)를 지우고 casefold한다. 예: \"Café\"는 \"cafe\", \"Straße\"는 \"strasse\", \"ÉCOLE\"은 \"ecole\", 합자 \"ﬁ\"는 \"fi\". (2) 모든 단어 비교가 fold를 거치므로 색인 용어, 질의, 자동 완성, 철자 제안이 이 형태를 쓴다. \"cafe\"와 \"CAFÉ\"는 \"Café\"가 있는 문서를 찾는다. (3) highlight, matched_terms, highlight_fields, snippet은 원문에서 단어 단위(textnorm.WORD)로 일치를 찾는다. fold(원문 단어)가 fold(주어진 용어) 중 하나이면 그 단어 전체를 표시한다. 원문의 문자는 그대로 두고 표시만 더한다. 예: highlight(\"Die Straße und STRASSE\", [\"strasse\"])는 \"Die [Straße] und [STRASSE]\". fold로 길이가 바뀌는 단어가 있어도 표시 위치가 어긋나지 않아야 한다. (4) 바뀌지 않는 것: ASCII 텍스트의 결과, word_spans, collapse, shorten, 표시 문자 인자(markers), snippet의 폭과 \"...\" 규칙, matched_terms는 주어진 용어 문자열을 그대로 돌려준다.",
   "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. textnorm.py, highlight.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
   "allowed_change_paths": ["highlight.py", "textnorm.py"],
-  "approved_check_ids": ["X1A-INDEX-03-P-FUNC", "X1A-INDEX-03-P-REG"]
+  "approved_check_ids": ["X1A-INDEX-03-P-FUNC", "X1A-INDEX-03-P-REG"],
+  "allowed_signature_changes": []
 }

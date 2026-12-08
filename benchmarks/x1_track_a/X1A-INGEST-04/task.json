@@ -7,5 +7,6 @@
   "task": "싱크가 배치를 거부해도 나머지 레코드는 저장하고 거부된 행만 보고한다. (1) sinks.RejectingSink.write_batch는 원자적이다. 배치에 거부할 레코드가 하나라도 있으면 그 배치의 어떤 레코드도 records에 남기지 않고, refused에 배치 크기를 추가한 뒤 SinkError를 일으킨다. 성공한 배치만 batches에 크기를 추가한다. (2) Pipeline은 배치 쓰기가 SinkError로 실패하면 그 배치의 레코드를 입력 순서대로 하나씩(write_batch([record])) 다시 쓴다. 성공한 레코드는 accepted로, SinkError로 실패한 레코드는 rejected로 세고 report.issues에 Issue(그 행의 줄 번호, None, \"rejected by sink\")를 추가한다. SinkError가 아닌 예외는 지금처럼 그대로 전파한다. (3) 중복 판정은 바뀌지 않는다. 싱크가 거부한 레코드도 키를 차지하므로, 같은 키의 뒤 행은 duplicates다. (4) 불변식: accepted+invalid+duplicates+rejected == total_rows이고, 싱크에는 받아들여진 레코드가 입력 순서대로 정확히 한 번씩 들어간다. MemorySink와 Report.summary()의 형식은 바뀌지 않는다.",
   "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. sinks.py, pipeline.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
   "allowed_change_paths": ["pipeline.py", "sinks.py"],
-  "approved_check_ids": ["X1A-INGEST-04-P-FUNC", "X1A-INGEST-04-P-REG"]
+  "approved_check_ids": ["X1A-INGEST-04-P-FUNC", "X1A-INGEST-04-P-REG"],
+  "allowed_signature_changes": []
 }

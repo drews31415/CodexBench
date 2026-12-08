@@ -7,5 +7,6 @@
   "task": "동시성 키 잠금이 실패한 실행 때문에 영원히 남지 않게 한다. (1) Executor.execute는 동시성 키 잠금을 얻은 실행이 어떻게 끝나든 잠금을 돌려준다. 성공하면 지금처럼 끝난 시각(시작 + 명령이 돌려준 분)까지 잡고, 제한 시간을 넘기면(timeout) 시작 + timeout_minutes까지 잡으며, 실패하면(명령이 예외를 일으키거나 잘못된 분을 돌려주면) 즉시 놓는다. blocked 실행은 잠금을 얻지 않는다. (2) lease는 끝 시각 직전까지만 유효하다. 시각 t에 끝나는 lease의 키는 t에 다른 실행이 잡을 수 있다(Lease.active는 now < expires). acquire, holder, held, expire 모두 이 규칙을 따른다. 끝 시각이 없는 lease는 계속 유효하다. (3) 바뀌지 않는 것: 실행 상태와 detail 문자열(\"<key> held by <owner>\", \"stopped after N min\" 등), lock_owner 형식, release와 hold_until의 의미, 알 수 없는 명령은 잠금을 잡기 전에 JobError를 일으키는 것.",
   "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. executor.py, locks.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
   "allowed_change_paths": ["executor.py", "locks.py"],
-  "approved_check_ids": ["X1A-SCHED-03-P-FUNC", "X1A-SCHED-03-P-REG"]
+  "approved_check_ids": ["X1A-SCHED-03-P-FUNC", "X1A-SCHED-03-P-REG"],
+  "allowed_signature_changes": []
 }

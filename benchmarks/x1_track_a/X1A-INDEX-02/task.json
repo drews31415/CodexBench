@@ -7,5 +7,6 @@
   "task": "구(phrase) 검색이 불용어 자리를 지키게 한다. (1) tokenizer.analyze는 불용어를 빼되 남은 토큰의 위치를 다시 매기지 않는다. 각 토큰의 position은 tokenize에서의 위치(불용어를 포함한 단어 순번)다. 필드 길이는 지금처럼 analyze가 돌려준 토큰 수다. (2) 질의의 구는 불용어가 아닌 용어들의 상대 위치를 기억한다. 상대 위치는 구의 첫 비불용어 용어를 0으로 한 단어 순번 차이다. 예: \"state of the art\"는 state 0, art 3. 문서는 한 필드 안에 위치 p가 있어 구의 모든 용어가 p + 상대 위치에 있을 때 그 구와 일치한다. 사이의 자리에는 어떤 단어가 와도 된다. 구 앞뒤의 불용어는 무시한다. (3) 비불용어 용어가 하나뿐인 구는 지금처럼 그 용어 하나를 요구하는 단어로 취급한다. Query.score_terms()와 query_parser.describe(query)의 결과는 지금과 같다(예: describe는 \"state art\"를 따옴표로 감싼 구로 보여 준다). search.Searcher.reasons도 구를 같은 형식으로 보여 준다. (4) 바뀌지 않는 것: Token의 필드, tokenize, terms, term_counts, shingles의 결과, 질의 문법과 QueryError, 강조 표시.",
   "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요. tokenizer.py, query_parser.py, search.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
   "allowed_change_paths": ["query_parser.py", "search.py", "tokenizer.py"],
-  "approved_check_ids": ["X1A-INDEX-02-P-FUNC", "X1A-INDEX-02-P-REG"]
+  "approved_check_ids": ["X1A-INDEX-02-P-FUNC", "X1A-INDEX-02-P-REG"],
+  "allowed_signature_changes": []
 }

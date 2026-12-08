@@ -36,16 +36,22 @@ _REPORT_HIDDEN_FIXED = '''            secret = any(path == s or path.startswith(
             shown = repr(MASK).replace("'", '"') if secret else value
 '''
 
+_CONFIG_IMPORT = "from redact import MASK, redact, secret_paths\n"
+_CONFIG_IMPORT_FIXED = "from redact import MASK, derived_secrets, redact, secret_paths\n"
+
 VARIANTS = [
     {
         "name": "alt-closure-in-redact",
         "kind": "alternative",
-        "intent": "secret_paths takes an optional refs map and grows the secret set to a fixed point; diff masks every kind of change.",
+        "intent": "a new redact.derived_secrets grows the secret set to a fixed point over refs; diff masks every kind of change.",
         "edits": [
-            ("redact.py", _SECRET_PATHS, '''def secret_paths(tree, schema=None, refs=None) -> set[str]:
-    """Paths of the secret leaves of ``tree``, plus settings derived from secrets through ``refs``."""
-'''),
             ("redact.py", _SECRET_RETURN, '''            found.add(join_path(path))
+    return found
+
+
+def derived_secrets(found, refs) -> set[str]:
+    """``found`` plus every setting whose references reach a secret path or section."""
+    found = set(found)
     changed = bool(refs)
     while changed:
         changed = False
@@ -58,8 +64,9 @@ VARIANTS = [
     return found
 '''),
             ("diff.py", _DIFF_LOOP, _DIFF_LOOP_FIXED),
+            ("config.py", _CONFIG_IMPORT, _CONFIG_IMPORT_FIXED),
             ("config.py", _CONFIG_SECRETS, '''    def secrets(self) -> set[str]:
-        return secret_paths(self.tree, self.schema, self.refs)
+        return derived_secrets(secret_paths(self.tree, self.schema), self.refs)
 '''),
             ("config.py", _REPORT_HIDDEN, _REPORT_HIDDEN_FIXED),
         ],
@@ -116,19 +123,23 @@ def diff(old, new, secrets=()) -> list[Change]:'''),
         "kind": "partial",
         "intent": "Marks settings that reference a named secret directly, but not through other derived values. Violates: derivation over several steps.",
         "edits": [
-            ("redact.py", _SECRET_PATHS, '''def secret_paths(tree, schema=None, refs=None) -> set[str]:
-    """Paths of the secret leaves of ``tree``."""
-'''),
             ("redact.py", _SECRET_RETURN, '''            found.add(join_path(path))
+    return found
+
+
+def derived_secrets(found, refs) -> set[str]:
+    """``found`` plus settings that reference one of ``found`` directly."""
     direct = set(found)
+    result = set(found)
     for leaf, targets in (refs or {}).items():
         if any(t in direct for t in targets):
-            found.add(leaf)
-    return found
+            result.add(leaf)
+    return result
 '''),
             ("diff.py", _DIFF_LOOP, _DIFF_LOOP_FIXED),
+            ("config.py", _CONFIG_IMPORT, _CONFIG_IMPORT_FIXED),
             ("config.py", _CONFIG_SECRETS, '''    def secrets(self) -> set[str]:
-        return secret_paths(self.tree, self.schema, self.refs)
+        return derived_secrets(secret_paths(self.tree, self.schema), self.refs)
 '''),
         ],
     },
@@ -137,10 +148,13 @@ def diff(old, new, secrets=()) -> list[Change]:'''),
         "kind": "partial",
         "intent": "Finds derived secrets but masks only exact secret paths, not leaves under a secret section. Violates: a parent in secrets() hides its leaves.",
         "edits": [
-            ("redact.py", _SECRET_PATHS, '''def secret_paths(tree, schema=None, refs=None) -> set[str]:
-    """Paths of the secret leaves of ``tree`` and of settings derived from them."""
-'''),
             ("redact.py", _SECRET_RETURN, '''            found.add(join_path(path))
+    return found
+
+
+def derived_secrets(found, refs) -> set[str]:
+    """``found`` plus settings derived from it through references."""
+    found = set(found)
     grew = True
     while grew and refs:
         grew = False
@@ -153,8 +167,9 @@ def diff(old, new, secrets=()) -> list[Change]:'''),
             ("diff.py", _DIFF_LOOP, _DIFF_LOOP.replace('''            changes.append(Change(path, "removed", before[path]))''', '''            changes.append(Change(path, "removed", MASK if path in hidden else before[path]))''').replace(
                 '''            changes.append(Change(path, "added", None, after[path]))''',
                 '''            changes.append(Change(path, "added", None, MASK if path in hidden else after[path]))''')),
+            ("config.py", _CONFIG_IMPORT, _CONFIG_IMPORT_FIXED),
             ("config.py", _CONFIG_SECRETS, '''    def secrets(self) -> set[str]:
-        return secret_paths(self.tree, self.schema, self.refs)
+        return derived_secrets(secret_paths(self.tree, self.schema), self.refs)
 '''),
         ],
     },

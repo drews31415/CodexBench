@@ -77,7 +77,7 @@ def make_task(tmp_path: Path, *, variants: str = VARIANTS, family: str = "tiny-s
     spec = {"schema_version": "1.0", "task_id": TASK_ID, "repo_id": REPO_ID, "task_family_id": family,
             "doc_state": "NORMAL", "task": "Let scale reach 100.", "mandatory_text": "Change calc.py and util.py only.",
             "allowed_change_paths": ["calc.py", "util.py"],
-            "approved_check_ids": [f"{TASK_ID}-P-FUNC", f"{TASK_ID}-P-REG"]}
+            "approved_check_ids": [f"{TASK_ID}-P-FUNC", f"{TASK_ID}-P-REG"], "allowed_signature_changes": []}
     (task_dir / "task.json").write_text(json.dumps(spec), encoding="utf-8")
     build.build(task_dir, repos)
     variants_dir.mkdir()
@@ -266,3 +266,84 @@ def test_run_rejects_unknown_tasks_and_flags_a_bad_policy(tmp_path, small_repo_l
                            policy_path=tmp_path / "missing.json")
     assert report["status"] == "FAIL"
     assert report["tasks"][TASK_ID]["checks"]["FRAMES"] == "FAIL"
+
+
+# -- signature rule and allowances -----------------------------------------------------------
+
+SIG_BASE = {"m.py": b"def f(a, b=1):\n    return a\n\n\ndef g(x):\n    return x\n"}
+
+
+@pytest.mark.parametrize("source, allowances, ok", [
+    (b"def f(a, b=1):\n    return 2\n\n\ndef g(x):\n    return x\n\n\ndef h():\n    pass\n", {}, True),
+    (b"def f(a, b=1, c=None):\n    return a\n\n\ndef g(x):\n    return x\n", {("m", "f"): {"c"}}, True),
+    (b"def f(a, b=1, *, c=0):\n    return a\n\n\ndef g(x):\n    return x\n", {("m", "f"): {"c"}}, True),
+    (b"def f(a, b=1, c=None):\n    return a\n\n\ndef g(x):\n    return x\n", {}, False),
+    (b"def f(a, b=1, c=None):\n    return a\n\n\ndef g(x):\n    return x\n", {("m", "f"): {"d"}}, False),
+    (b"def f(a, b=1, c):\n    return a\n", {("m", "f"): {"c"}}, False),
+    (b"def f(a, c, b=1):\n    return a\n\n\ndef g(x):\n    return x\n", {("m", "f"): {"c"}}, False),
+    (b"def f(a, b=2, c=None):\n    return a\n\n\ndef g(x):\n    return x\n", {("m", "f"): {"c"}}, False),
+    (b"def f(a, b=1):\n    return a\n\n\ndef g(x, y=0):\n    return x\n", {("m", "f"): {"y"}}, False),
+    (b"def f(a, b=1):\n    return a\n", {}, False),
+])
+def test_signature_rule_allows_only_listed_optional_parameters(source, allowances, ok):
+    assert (preflight.signature_problems(SIG_BASE, {"m.py": source}, allowances) == []) is ok
+
+
+def test_x1_task_validates_signature_allowances(tmp_path):
+    paths = make_task(tmp_path)
+    spec_path = paths["task_dir"] / "task.json"
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    spec["allowed_signature_changes"] = ["util.clamp:limit"]
+    task = preflight.X1Task(**{k: (tuple(v) if isinstance(v, list) else v) for k, v in spec.items()
+                               if k != "schema_version"})
+    assert task.allowances() == {("util", "clamp"): {"limit"}}
+    assert task.public_task().task_id == TASK_ID
+    for bad in (["other.clamp:limit"], ["util.clamp"], ["util.clamp:limit", "util.clamp:limit"]):
+        spec["allowed_signature_changes"] = bad
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        with pytest.raises(preflight.PreflightError):
+            preflight.load_task(paths["task_dir"])
+
+
+def test_alternative_that_changes_a_signature_fails_unless_allowed(tmp_path, small_repo_limits):
+    variants = VARIANTS.replace('("util.py", "min(value, 10)", "min(value, 100)")',
+                                '("util.py", "def clamp(value):\\n    return max(0, min(value, 10))", '
+                                '"def clamp(value, limit=100):\\n    return max(0, min(value, limit))")')
+    paths = make_task(tmp_path, variants=variants)
+    result = preflight.check_task(paths["task_dir"], preflight.local_transport, families_seen={},
+                                  variants_dir=paths["variants_dir"], repos=paths["repos"])
+    assert result["variants"]["alt-limit"]["instruction"] == "FAIL"
+    assert any("signature rule" in p for p in result["problems"]["VARIANTS"])
+    spec_path = paths["task_dir"] / "task.json"
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    spec["allowed_signature_changes"] = ["util.clamp:limit"]
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    build.build(paths["task_dir"], paths["repos"])
+    result = preflight.check_task(paths["task_dir"], preflight.local_transport, families_seen={},
+                                  variants_dir=paths["variants_dir"], repos=paths["repos"])
+    assert result["variants"]["alt-limit"]["instruction"] == "PASS"
+    assert result["problems"] == {}
+
+
+def test_real_alternatives_keep_the_signature_rule():
+    for task_dir in build.task_dirs(preflight.ROOT):
+        task, _ = preflight.load_task(task_dir)
+        files = build.repo_files(task_dir / "base")
+        for variant in preflight.materialize(task_dir):
+            assert preflight.signature_problems(files, variant["files"], task.allowances()) == [], \
+                f"{task_dir.name}/{variant['name']}"
+    ingest, _ = preflight.load_task(preflight.ROOT / "X1A-INGEST-01")
+    assert ingest.allowed_signature_changes == ("textutil.logical_lines:delimiter",)
+    others = [preflight.load_task(d)[0] for d in build.task_dirs(preflight.ROOT) if d.name != "X1A-INGEST-01"]
+    assert all(t.allowed_signature_changes == () for t in others)
+
+
+def test_report_carries_the_amd01_objective_fields(tmp_path, small_repo_limits):
+    paths = make_task(tmp_path)
+    report = preflight.run(root=paths["root"], variants_dir=paths["variants_dir"], repos=paths["repos"],
+                           policy_path=paths["policy"])
+    assert report["profile"] == preflight.PROFILE == "x1-objective-dev-v1"
+    assert report["variants_manifest_sha256"] == preflight.variants_manifest(paths["root"], paths["variants_dir"])[1]
+    assert report["docker"] is None
+    for name in x1_gate.DEV_CHECKS:
+        assert report["tasks"][TASK_ID]["checks"][name] == "PASS"

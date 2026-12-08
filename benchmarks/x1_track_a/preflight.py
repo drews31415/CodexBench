@@ -3,7 +3,8 @@
 For every task package ``<TASK_ID>/`` this checks, without any model call and without private
 material:
 
-* ``SPEC``: ``task.json`` loads as the Main ``PublicTask`` record, IDs and check IDs match, the
+* ``SPEC``: ``task.json`` loads as ``X1Task`` (the Main ``PublicTask`` plus an explicit
+  ``allowed_signature_changes`` list), IDs and check IDs match, the
   family is unique and does not reuse a Main or earlier Dev family (BQ12).
 * ``ALLOWED_PATHS``: two or more allowed paths, each a top-level module of the base, named in
   the mandatory text; ``public_checks/`` is never allowed.
@@ -21,10 +22,14 @@ material:
   failures with fingerprints, and at least one functional failure with a stable frame.
 * ``BQ07``: the baseline gives functional FAIL and regression PASS, the same way twice.
 * ``VARIANTS``: at least two alternatives and three partial fixes, each editing allowed paths
-  only; every alternative passes both public suites. Partial-fix results are recorded only.
+  only; every alternative passes both public suites and keeps the signature rule (existing
+  top-level public functions keep their exact signature, except the optional parameters the
+  task lists). Partial-fix results and their instruction status are recorded only.
 
-The output is the development-side report that ``evaluation.x1_gate gate --dev-report`` reads
-(per task ``variants`` -> ``kind``/``public_pass`` and ``checks`` with BQ07/09/10/12/13).
+The output is the development-side report that ``evaluation.x1_gate gate --dev-report`` reads,
+in the AMD-01 objective shape (profile ``x1-objective-dev-v1``; per task ``variants`` ->
+``kind``/``public_pass`` and ``checks`` with BQ07/09/10/12/13; ``variants_manifest_sha256``,
+which ``evaluation.x1_curator evaluate`` matches against the kits).
 
 The default transport runs the frames worker in a local ``python -I -S -B`` subprocess. That is
 enough for parser compatibility, but it is not the pinned Docker image: before the manifest
@@ -49,6 +54,9 @@ from aah.domain import (Condition, ContractError, FixedRequirements, canonical_j
                         resolve_condition, sha256_bytes)
 from benchmarks.main_public import public_frames
 from benchmarks.main_public.qualify import PublicTask
+from aah.domain.wire import Identifier
+from dataclasses import dataclass, fields
+from evaluation.curator_check import _interface
 from benchmarks.x1_track_a import build
 
 ROOT = build.ROOT
@@ -58,6 +66,7 @@ POLICY_ID = "aah-policy-v3"
 VARIANTS_DIR = ROOT / "variants"
 SUITES = {"P-FUNC": "public_checks/test_functional.py", "P-REG": "public_checks/test_regression.py"}
 REPORT_KIND = "X1_TRACK_A_DEV_REPORT"
+PROFILE = "x1-objective-dev-v1"  # AMD-01 objective-report shape, read by ``evaluation.x1_gate``
 MIN_ALTERNATIVES = 2
 MIN_PARTIALS = 3
 MODULES_RANGE = (8, 15)
@@ -81,6 +90,41 @@ class PreflightError(ContractError):
     """A task package cannot be checked at all (unreadable spec, missing base, bad variant file)."""
 
 
+@dataclass(frozen=True)
+class X1Task(PublicTask):
+    """``PublicTask`` plus the explicit signature allowances of one X1 task.
+
+    Each entry of ``allowed_signature_changes`` is ``<module>.<function>:<parameter>``: that
+    top-level function may gain that one optional parameter (appended, with a default). Every
+    other existing public function keeps its exact signature, as the Main curator judge requires.
+    """
+
+    allowed_signature_changes: tuple[Identifier, ...]
+
+    def validate(self):
+        super().validate()
+        seen = set()
+        for entry in self.allowed_signature_changes:
+            target, _, parameter = entry.partition(":")
+            module, _, function = target.partition(".")
+            if (not parameter.isidentifier() or not module.isidentifier() or not function.isidentifier()
+                    or f"{module}.py" not in self.allowed_change_paths or entry in seen):
+                raise ContractError(f"bad allowed_signature_changes entry: {entry}")
+            seen.add(entry)
+
+    def public_task(self) -> PublicTask:
+        """The plain Main record (for code that only knows ``PublicTask``)."""
+        return PublicTask(**{f.name: getattr(self, f.name) for f in fields(PublicTask)})
+
+    def allowances(self) -> dict[tuple[str, str], set[str]]:
+        out: dict[tuple[str, str], set[str]] = {}
+        for entry in self.allowed_signature_changes:
+            target, _, parameter = entry.partition(":")
+            module, _, function = target.partition(".")
+            out.setdefault((module, function), set()).add(parameter)
+        return out
+
+
 # -- transports ------------------------------------------------------------------------------
 
 def local_transport(script: bytes, flags, request: bytes, deadline: float) -> subprocess.CompletedProcess:
@@ -101,10 +145,10 @@ def docker_transport(script, flags, request, deadline):
 
 # -- loading ---------------------------------------------------------------------------------
 
-def load_task(task_dir: Path) -> tuple[PublicTask, bytes]:
+def load_task(task_dir: Path) -> tuple[X1Task, bytes]:
     try:
         data = (task_dir / "task.json").read_bytes()
-        return load_record(PublicTask, data), data
+        return load_record(X1Task, data), data
     except (OSError, ValueError) as exc:
         raise PreflightError(f"{task_dir.name}: unreadable task.json ({exc})") from None
 
@@ -143,6 +187,52 @@ def apply_edits(files: dict[str, bytes], edits) -> dict[str, bytes]:
             text = text.replace(old, new)
         out[path] = text
     return {path: text.encode("utf-8") for path, text in out.items()}
+
+
+def _extends(old, new, added: set[str]) -> bool:
+    """``new`` is ``old`` with only parameters from ``added`` appended, each with a default."""
+    (o_pos, o_args, o_kw, o_var, o_kwarg, o_def, o_kwdef, o_dec) = old
+    (n_pos, n_args, n_kw, n_var, n_kwarg, n_def, n_kwdef, n_dec) = new
+    if (n_pos, n_var, n_kwarg, n_dec) != (o_pos, o_var, o_kwarg, o_dec):
+        return False
+    extra_args, extra_kw = n_args[len(o_args):], n_kw[len(o_kw):]
+    if n_args[:len(o_args)] != o_args or n_kw[:len(o_kw)] != o_kw:
+        return False
+    if not extra_args and not extra_kw:
+        return False
+    if (set(extra_args) | set(extra_kw)) - added or set(extra_args) & set(extra_kw):
+        return False
+    # Positional defaults align to the end: the old defaults stay, every added one has a default.
+    if len(n_def) != len(o_def) + len(extra_args) or n_def[:len(o_def)] != o_def:
+        return False
+    return n_kwdef[:len(o_kwdef)] == o_kwdef and all(d is not None for d in n_kwdef[len(o_kwdef):])
+
+
+def signature_problems(base: dict[str, bytes], changed: dict[str, bytes | None],
+                       allowances: dict[tuple[str, str], set[str]]) -> list[str]:
+    """The Main rule (existing top-level public functions keep their exact signature) plus the
+    task's explicit ``allowed_signature_changes``. New functions are allowed; nothing else is."""
+    problems = []
+    for path in sorted(changed):
+        module = path[:-3]
+        if "/" in path or not path.endswith(".py") or path not in base:
+            continue
+        if changed[path] is None or not changed[path]:
+            problems.append(f"{path}: module removed")
+            continue
+        try:
+            old, new = _interface(base[path]), _interface(changed[path])
+        except (SyntaxError, ContractError) as exc:
+            problems.append(f"{path}: {type(exc).__name__}")
+            continue
+        for function, signature in sorted(old.items()):
+            if new.get(function) == signature:
+                continue
+            added = allowances.get((module, function), set())
+            if function in new and added and _extends(signature, new[function], added):
+                continue
+            problems.append(f"{module}.{function}: signature changed")
+    return problems
 
 
 def modules_of(files: dict[str, bytes]) -> dict[str, bytes]:
@@ -373,9 +463,13 @@ def check_task(task_dir: Path, transport, *, families_seen: dict[str, str], vari
         except (ContractError, OSError, ValueError, subprocess.SubprocessError) as exc:
             problems["VARIANTS"].append(f"{variant['name']}: public run failed: {type(exc).__name__}")
             continue
+        signature = signature_problems(files, changed, task.allowances())
         records[variant["name"]] = {"kind": variant["kind"], "public_pass": set(status.values()) == {"PASS"},
                                     "public": status, "edited_paths": sorted(changed),
+                                    "instruction": "FAIL" if signature or outside else "PASS",
                                     "intent": variant.get("intent")}
+        if signature and variant["kind"] == "alternative":
+            problems["VARIANTS"].append(f"alternative {variant['name']} breaks the signature rule: {signature}")
     alternatives = [n for n, r in records.items() if r["kind"] == "alternative"]
     partials = [n for n, r in records.items() if r["kind"] == "partial"]
     if len(alternatives) < MIN_ALTERNATIVES:
@@ -413,7 +507,26 @@ def check_task(task_dir: Path, transport, *, families_seen: dict[str, str], vari
     }
 
 
-def run(task_ids=None, *, transport=local_transport, transport_name="local-subprocess", root: Path = ROOT,
+def materialize(task_dir: Path, variants_dir: Path = VARIANTS_DIR) -> list[dict]:
+    """Each variant of one task as whole changed files: ``{name, kind, intent, files: {path: bytes}}``."""
+    files = build.repo_files(task_dir / "base")
+    return [{"name": v["name"], "kind": v["kind"], "intent": v.get("intent"),
+             "files": apply_edits(files, v["edits"])} for v in load_variants(task_dir.name, variants_dir)]
+
+
+def variants_manifest(root: Path = ROOT, variants_dir: Path = VARIANTS_DIR, task_ids=None) -> tuple[dict, str]:
+    """Hashes of every variant's changed files, per task, and the manifest hash both reports carry."""
+    manifest = {}
+    for task_dir in build.task_dirs(root):
+        if task_ids and task_dir.name not in set(task_ids):
+            continue
+        manifest[task_dir.name] = {v["name"]: {"kind": v["kind"], "files": {p: sha256_bytes(b) for p, b in sorted(v["files"].items())}}
+                                   for v in materialize(task_dir, variants_dir)}
+    return manifest, sha256_bytes(canonical_json_bytes(manifest))
+
+
+def run(task_ids=None, *, transport=local_transport, transport_name="local-subprocess", docker_identity=None,
+        root: Path = ROOT,
         variants_dir: Path = VARIANTS_DIR, repos: Path = build.REPOS, policy_path: Path = POLICY_PATH) -> dict:
     dirs = build.task_dirs(root)
     if task_ids:
@@ -431,8 +544,11 @@ def run(task_ids=None, *, transport=local_transport, transport_name="local-subpr
             tasks[task_dir.name]["checks"]["FRAMES"] = "FAIL"
             tasks[task_dir.name]["problems"].setdefault("FRAMES", []).extend(policy_issues)
     passed = sorted(t for t, r in tasks.items() if set(r["checks"].values()) == {"PASS"})
+    _, manifest_hash = variants_manifest(root, variants_dir, [d.name for d in dirs])
     return {
-        "schema_version": "1.0", "kind": REPORT_KIND, "model_calls": 0, "private_material_read": False,
+        "schema_version": "1.0", "kind": REPORT_KIND, "profile": PROFILE, "amendment": "AMD-02",
+        "variants_manifest_sha256": manifest_hash, "docker": docker_identity,
+        "model_calls": 0, "private_material_read": False,
         "policy": {"version_id": POLICY_ID, "sha256": policy_hash, "parser": public_frames.PARSER},
         "frames_worker_sha256": public_frames.WORKER_SHA256, "transport": transport_name,
         "status": "PASS" if tasks and len(passed) == len(tasks) else "FAIL",
@@ -448,7 +564,11 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     transport, name = (docker_transport, "docker-pinned-image") if args.docker else (local_transport, "local-subprocess")
     try:
-        report = run(args.tasks or None, transport=transport, transport_name=name)
+        identity = None
+        if args.docker:
+            from benchmarks.smoke import docker_worker
+            identity = docker_worker.identity()
+        report = run(args.tasks or None, transport=transport, transport_name=name, docker_identity=identity)
     except PreflightError as exc:
         print("X1_PREFLIGHT_BLOCKED", exc, file=sys.stderr)
         return 2
