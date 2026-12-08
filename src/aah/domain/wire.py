@@ -175,7 +175,10 @@ class WireRecord:
 
 def _plain(value: Any) -> Any:
     if isinstance(value, WireRecord):
-        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+        # A field marked ``omit_if_none`` was added after records were hashed; leaving it out
+        # while unset keeps the bytes of those earlier records.
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)
+                if not (f.metadata.get("omit_if_none") and getattr(value, f.name) is None)}
     if isinstance(value, Path):
         path = value.as_posix()
         if path != ".":

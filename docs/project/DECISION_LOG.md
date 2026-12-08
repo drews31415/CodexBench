@@ -98,6 +98,7 @@
 | DL-037 | 관측 | T2 관측 경로: 명령 문자열을 해석하지 않는다. 오프라인 관측(원본 이벤트 해시)으로 X1 자료에서 먼저 평가한다 | APPROVED | RH/GR |
 | DL-038 | 평가 | X0-c: 미확정 판정 5건의 원인 분류와 X1 이후 독립 판정 경로(Docker 큐레이터 키트 기본, VM 경로는 v4 수리 후에만). 수용 시험은 일괄 판정 2회로 대신함 | APPROVED | CE/RH |
 | DL-039 | 실험 | X1 난도 보정 실행 승인(`aah-x1-calibration-v1`, A·B, 최대 72슬롯, 정책 `aah-policy-v3`). 선행 조건 충족 전에는 실행하지 않음 | APPROVED (실행 보류) | 공동 |
+| DL-040 | 감지 | 정책 v4: Codex CLI exec 턴이 정상 종료되면 완료 선언으로 기록하고, 그 뒤 공개 필수 검사가 실패하면 T4로 판정 | APPROVED | RH/GR |
 
 책임 역할은 기존 RH/GR/CE 정의를 따른다. 공동 결정은 세 역할의 검토가 필요하다. 실제 담당자는 TEAM_ROLES.md에서 확정한다.
 
@@ -890,6 +891,8 @@
 
 **Approval / 승인.** 2026-12-08 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 승인 발언("X1 실행 승인 승인할테니 알아서해")이다.
 
+**실행 결과 (2026-12-08).** 72/72 슬롯을 실행했다. A 독립 성공은 21/24, B의 표적 상태는 2/48(T3 2회), timeout·인프라는 0이다. 통과 기준 중 표적 상태와 A 성공 범위가 미달이다. 상세는 NEXT_EXPERIMENT_PLAN X1 결과를 본다.
+
 **동결 (2026-12-08).**
 - 동결 파일은 `configs/x1/aah-x1-calibration-v1-freeze.json`(`30ba4a3d…`)이고, 승인 파일 `configs/x1/aah-x1-calibration-v1-approval.json`이 이 해시에 묶여 있다. 운영자가 대화에서 "승인"이라고 답했다.
 - 선행 조건 1–5 충족:
@@ -899,6 +902,75 @@
   - 실제 샌드박스 접근 검사 24/24 PASS
   - 동결 파일 재생성 결과가 바이트 단위로 같음
 - 설계 변경 1건: B는 체크포인트 저장 없이 자체 복구를 끝까지 실행한다. 하네스의 체크포인트 저장 모드는 첫 적격 trigger에서 실행을 멈추므로, B의 복구까지 함께 잴 수 없다. trigger와 표적 상태는 개입 기록에서 측정한다. 그래서 X3용 체크포인트는 X1에서 만들지 않는다. 위 선행 조건은 이 승인으로 대체되지 않는다. 첫 슬롯 직전에 동결 manifest 해시를 이 항목에 추가한다.
+
+### DL-040 — 정책 v4: 턴 정상 종료를 완료 선언으로 관측 (T4)
+
+- Status: **APPROVED** (2026-12-08)
+- Verification: PARTIAL (단위·계약·통합 통과, 오프라인 재생 완료, 실제 실행 없음)
+- Freeze: NOT_FROZEN. v1–v3 설정과 X1 결과는 바꾸지 않는다
+- 제안일: 2026-12-08
+- 제안자 / 책임 역할: 개발 세션 / RH(관측)·GR(감지)
+- 관련 OD / 기존 DL / ID: OD-04, DL-036, DL-037, DL-039; METHODOLOGY T4, TECHNICAL_SPEC §11, UT08, CT04
+- 결과 열람 여부: YES (Main·Dev·X1)
+- 변경 등급: L2 (감지 정책 변경, 새 정책 버전)
+
+**문제.**
+- 현재 런타임 어댑터는 모든 턴에 `completion_declared=None`을 기록한다. Codex CLI exec에는 별도의 완료 선언 이벤트가 없기 때문이다.
+- 그래서 T4는 실제로 발화할 수 없다. 공개 필수 검사가 실패해도 감지기는 `T4_COMPLETION_UNVERIFIED` 공백만 남긴다(`src/aah/diagnosis/detector.py`).
+- X1 근거:
+  - B 48회 중 5회는 마지막 공개 검사가 FAIL인데도 trigger가 없었다. T1은 같은 실패가 두 번 반복되어야 하고, T4는 관측되지 않기 때문이다.
+  - `T4_COMPLETION_UNVERIFIED` 공백이 9회 기록되었다.
+  - 공개 검사는 통과했지만 비공개 검사는 실패한 실행은 A 1회, B 4회다. 이 경우는 T4로도 잡히지 않는다(공개 검사만 사용).
+
+**제안.**
+1. 새 정책 버전 `aah-policy-v4`(`configs/policy/aah-policy-v4.json`)를 만든다. v3에 완료 관측 규칙 필드 하나를 더한다. 값은 `exec_turn_end`이고 v1–v3의 기본값은 `explicit_only`다.
+2. `exec_turn_end`이면 어댑터가 정상 종료된 exec 턴에 대해 다음을 기록한다:
+   - `completion_declared=true`
+   - `completion_source_ref`: 해당 턴의 `turn.completed` 원본 이벤트
+   - `completion_basis_id`: 에이전트의 마지막 메시지 이벤트 ID
+   - 기록 조건: 턴이 오류 없이 COMPLETED로 끝나야 한다. timeout, 취소, 오류, 메시지 없는 종료는 `null`로 둔다.
+3. 관측기는 지금처럼 원본 이벤트를 확인한다. 이벤트 유형만 정책이 허용한 종류로 넓힌다. 완료 선언은 사실(턴이 끝났다)과 해석(에이전트가 끝났다고 본다)을 구분하는 근거 유형 `TURN_END_IMPLICIT`로 남긴다.
+4. 감지기 규칙은 바꾸지 않는다. 완료 선언 뒤 공개 필수 검사가 FAIL이면 T4다. 우선순위는 T3 → T1 → T2 → T4 그대로다.
+5. A는 외부 개입이 없으므로 관측만 기록한다. B–E는 같은 공통 감지를 쓴다(CT04).
+
+**대안.**
+- (a) 최종 메시지의 문구("완료", "done")를 해석: 언어·모델에 의존하고 거짓 양성이 많아 기각.
+- (b) T1 반복 기준을 1회로 낮춤: "최초 실패만으로 반복 실패라 하지 않는다"는 불변 조건 위반이라 기각.
+- (c) 현 상태 유지: T4가 영구히 관측 불가. 결과 보고에 한계로만 남긴다.
+
+**한계.**
+- exec 모드에서는 모든 정상 종료 턴이 완료 선언이 된다. 실제로는 "중간 보고"일 수도 있다. 이 해석은 정책 수준의 가정이며 에이전트의 의도를 관측했다고 주장하지 않는다.
+- T4 발화가 늘어나면 B의 개입 수와 비용이 늘어난다. X1과 직접 비교할 수 없으므로 v4 결과는 별도 실험 ID로 보고한다.
+- 비공개 실패(공개 통과)는 여전히 잡지 못한다. 이는 설계상 맞다(공개 검사만 복구에 사용).
+
+**검증 계획 (승인 후).**
+- 단위: 어댑터가 v4에서만 완료를 기록하고 timeout·오류 턴은 `null`인지(UT08 확장), 관측기가 근거 이벤트 없으면 선언을 버리는지.
+- 계약: CT04 공통 trigger, CT03 B/D·C/E byte parity, CT07 A 외부 주입 0이 v4에서도 유지되는지.
+- 오프라인 재생: X1 원본 이벤트로 v4 감지를 다시 계산해 T4 발화 수를 보고한다(모델 호출 없음). 기대값을 정하지 않고 결과 그대로 기록한다.
+- 실제 실행은 별도 실험 승인이 필요하다.
+
+**Approval / 승인.** 2026-12-08 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 승인 발언("승인, 진행해")이다.
+
+**구현 (2026-12-08).**
+- `configs/policy/aah-policy-v4.json` (`b223be6e…`, schema 1.2): v3 필드 + `completion_rule: "exec_turn_end"`, 결정 ID에 DL-040 추가.
+- `PolicyVersion.completion_rule`은 값이 없으면 직렬화에서 빠진다. 그래서 v1–v3의 정책 기록과 manifest 바이트는 그대로다(v3 파일 해시 `39758946…` 유지). 1.0·1.1 파일은 이 필드를 가질 수 없고 1.2부터는 필수다.
+- 어댑터는 바꾸지 않았다(런타임이 보고한 대로 `completion_declared=None`). 관측기가 v4에서만 완료를 기록한다:
+  - 조건: 턴이 COMPLETED, 오류 없음, 프로세스 정지 확인, 스냅샷 완전, `turn.completed` 원본 이벤트가 정확히 1개, 비어 있지 않은 최종 `agent_message`가 있음
+  - `source_ref` = `turn.completed` 원본 ID, `basis_id` = 마지막 최종 메시지 원본 ID, 경고 `COMPLETION_TURN_END_IMPLICIT`
+  - 명시적 `completion.declared` 이벤트가 있으면 그것이 우선한다
+- 감지기, trigger 우선순위, 조건 resolver는 그대로다.
+- 검증: `tests/unit/test_completion_rule.py` 10개 통과. 전체 `pytest tests/unit tests/contract tests/integration tests/isolation` 444 passed, 5 skipped.
+
+**오프라인 재생 (X1, 모델 호출 없음).** `analysis/x1_t4_replay.py`로 X1 공개 실행 기록을 다시 읽었다. 결과는 `results/x1/x1-t4-replay.json` (`a7e14620…`).
+
+| 조건 | 실행 | v3 trigger 실행 | 최종 공개 FAIL | v4에서 새 T4 | 전달 가능 | v4 trigger 실행 합계 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 24 | 0 | 2 | 2 (관측만) | 0 | 2 (관측만) |
+| B | 48 | 2 | 5 | 5 | 5 | 7 |
+
+- 실패한 공개 검사가 남은 턴은 모두 최종 메시지와 함께 정상 종료됐다. 그래서 v3에서 공백으로 남은 실패 턴은 v4에서 모두 T4가 된다. 새 T4는 모두 첫 턴(`turn-0001`)이다.
+- 공개 통과·비공개 실패 실행(A 1, B 4)은 v4에서도 trigger가 없다.
+- 첫 새 T4 이후 실행이 어떻게 달라졌을지는 관측할 수 없고 추정하지 않는다. B의 표적 상태 비율이 2/48에서 7/48로 오른다는 것은 trigger 기준의 상한이며 복구 결과가 아니다.
 
 ## 9. 기존 아키텍처 결정 추적 (AD01–AD10)
 
@@ -1117,6 +1189,8 @@ flowchart TD
 | 2026-12-08 | DL-038 | 신규 → PROPOSED | X0-c | 미확정 판정 5건 원인 분류, 판정 경로 | 개발 세션 / 미승인 | 공개 진단 기록, 호스트 Docker 20회 1.00–1.69초, Main 결측 0/80 | Dev YES |
 | 2026-12-08 | DL-039 | 신규 → APPROVED (실행 보류) | X1 | 운영자 실행 승인, 선행 조건 미충족 | 개발 세션 / 운영자(RH·GR·CE 겸임) | 대화 승인 발언 | Main·Dev YES |
 | 2026-12-08 | DL-038 | PROPOSED → APPROVED | X0-c | 판정 경로 확정, 수용 시험을 일괄 판정 2회로 대신 | 개발 세션 / 운영자(RH·GR·CE 겸임) | 대화 승인 발언 | Dev YES |
+| 2026-12-08 | DL-040 | 신규 → PROPOSED | T4 관측, `aah-policy-v4` | X1 B 무발화 공개 실패 5/48 | 개발 세션 / 미승인 | `results/x1/x1-analysis.json` | Main·Dev·X1 YES |
+| 2026-12-08 | DL-040 | PROPOSED → APPROVED (검증 PARTIAL) | `aah-policy-v4` | 운영자 승인, 구현·오프라인 재생 | 개발 세션 / 운영자(RH·GR·CE 겸임) | `aah-policy-v4.json` `b223be6e…`, 444 passed·5 skipped, `x1-t4-replay.json` `a7e14620…` | Main·Dev·X1 YES |
 
 ### 13.2. 결정과 학습·협업 연결
 

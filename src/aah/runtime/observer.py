@@ -18,8 +18,12 @@ from .usage import UsageAccount
 
 
 class Observer:
-    def __init__(self, store: RunStore, ledger: EvidenceLedger, read_payload: Callable[[str], bytes] | None = None):
+    def __init__(self, store: RunStore, ledger: EvidenceLedger, read_payload: Callable[[str], bytes] | None = None,
+                 completion_rule: str | None = None):
+        if completion_rule not in (None, "exec_turn_end"):
+            raise ContractError("unknown completion rule")
         self.store = store
+        self.completion_rule = completion_rule
         self.ledger = ledger
         self._read_payload = read_payload or store.read_payload
         self._raw: dict[str, RawEvent] = {}
@@ -104,6 +108,34 @@ class Observer:
                             {"provider_type": raw.provider_type, "reason_code": reason, "raw_ref": raw.raw_id},
                             raw=raw, interval=interval, status=ObservationStatus.UNKNOWN)
 
+    def _payload(self, raw: RawEvent):
+        if raw.parse_status not in {"OK", "PARSED"}:
+            return None
+        try:
+            value = json.loads(self._read_payload(raw.payload_ref))
+        except (OSError, ValueError, RecursionError):
+            return None
+        return value if isinstance(value, dict) and value.get("type") == raw.provider_type else None
+
+    def _turn_end(self, turn: TurnResult, terminal: list[RawEvent]):
+        """DL-040: the turn's single ``turn.completed`` event and its last final agent message.
+
+        A turn that ended normally after a final message is read as an implicit completion
+        declaration. This is a policy assumption about exec mode, not an observed intention.
+        """
+        if not (len(terminal) == 1 and turn.process_quiescent and self._payload(terminal[0]) is not None):
+            return None
+        basis = None
+        for ref in dict.fromkeys(turn.event_refs):
+            raw = self._raw[ref]
+            if raw.provider_type != "item.completed":
+                continue
+            item = (self._payload(raw) or {}).get("item")
+            if (isinstance(item, dict) and item.get("type") == "agent_message"
+                    and isinstance(item.get("text"), str) and item["text"].strip()):
+                basis = raw
+        return (terminal[0], basis) if basis is not None else None
+
     def collect(self, turn: TurnResult, before: SnapshotRef | None, after: SnapshotRef | None,
                 diff: DiffRecord | None, checks: tuple[CheckResult, ...], *,
                 usage_mode=None, fresh_session: bool = False, stage=None, elapsed_ms=None) -> bool | None:
@@ -130,6 +162,7 @@ class Observer:
         declaration = None
         if after and after.complete and turn.error is None and turn.status == "COMPLETED":
             source = self._raw.get(turn.completion_source_ref)
+            source_ref, basis_id, warnings = turn.completion_source_ref, turn.completion_basis_id, ()
             if (source and source.raw_id in turn.event_refs and source.provider_type == "completion.declared"
                     and source.parse_status in {"OK", "PARSED"} and turn.completion_basis_id):
                 try:
@@ -140,12 +173,18 @@ class Observer:
                         declaration = turn.completion_declared
                 except (OSError, ValueError, RecursionError):
                     pass
+            if (declaration is None and self.completion_rule == "exec_turn_end"
+                    and turn.completion_declared is None and (implicit := self._turn_end(turn, terminal))):
+                source, basis = implicit
+                declaration, source_ref, basis_id = True, source.raw_id, basis.raw_id
+                warnings = ("COMPLETION_TURN_END_IMPLICIT",)
             records.append(self._record(
                 turn.turn_id, "completion", "COMPLETION",
-                {"declared": declaration, "source_ref": turn.completion_source_ref if declaration is not None else None,
-                 "basis_id": turn.completion_basis_id if declaration is not None else None},
+                {"declared": declaration, "source_ref": source_ref if declaration is not None else None,
+                 "basis_id": basis_id if declaration is not None else None},
                 raw=source if declaration is not None else None, snapshot=after.snapshot_id,
                 status=ObservationStatus.UNKNOWN if declaration is None else ObservationStatus.OBSERVED,
+                warnings=warnings,
             ))
         if diff and diff.complete:
             if not before or not after or (diff.before_snapshot_id, diff.after_snapshot_id) != (

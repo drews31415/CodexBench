@@ -106,7 +106,7 @@ class _Run:
         self.store = store
         self.budget = budget
         self.ledger = EvidenceLedger(store)
-        self.observer = Observer(store, self.ledger)
+        self.observer = Observer(store, self.ledger, completion_rule=policy_version.completion_rule)
         self.machine = StateMachine(store, budget, self.ledger)
         self.workspace_roots = workspace_roots
         self.check = check

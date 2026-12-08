@@ -6,16 +6,22 @@ and changes only what its fields name; the condition resolver and its graph/DCC 
 they are.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 
 from .wire import ContractError, Identifier, WireRecord, canonical_json_bytes, load_record, sha256_bytes
 
 
-# Fields added after schema 1.0. A 1.0 file predates them and reads them as null (the v1 rule);
-# from 1.1 on they are required like every other field.
-_ADDED_IN_1_1 = ("t2_min_duplicates",)
+# Fields added after schema 1.0, by the minor version that added them. A file of an earlier minor
+# version predates them and reads them as null (the v1 rule); from that version on they are
+# required like every other field.
+_ADDED = {1: ("t2_min_duplicates",), 2: ("completion_rule",)}
+
+# Completion observation (DL-040). ``None`` records a completion only from an explicit
+# ``completion.declared`` runtime event; ``exec_turn_end`` also treats a normal end of a Codex CLI
+# exec turn that produced a final agent message as an implicit completion declaration.
+COMPLETION_RULES = ("exec_turn_end",)
 
 
 @dataclass(frozen=True)
@@ -31,8 +37,12 @@ class PolicyVersion(WireRecord):
     # T2 (DL-036): stagnation needs at least this many duplicates among the recent searches.
     # ``None`` keeps the v1 ratio rule (duplicates / window >= 0.67).
     t2_min_duplicates: int | None = None
+    # Left out of the canonical bytes while unset so that v1–v3 records keep their hashes.
+    completion_rule: Identifier | None = field(default=None, metadata={"omit_if_none": True})
 
     def validate(self) -> None:
+        if self.completion_rule is not None and self.completion_rule not in COMPLETION_RULES:
+            raise ContractError("unknown completion rule")
         if self.t2_min_duplicates is not None and self.t2_min_duplicates < 1:
             raise ContractError("t2_min_duplicates must be positive")
         if len(set(self.decision_ids)) != len(self.decision_ids):
@@ -57,8 +67,12 @@ def load_policy_version(path: Path) -> tuple[PolicyVersion, str]:
         document = json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         document = None
-    if isinstance(document, dict) and document.get("schema_version") == "1.0":
-        if any(name in document for name in _ADDED_IN_1_1):
-            raise ContractError("schema 1.0 policy file names a field added in 1.1")
-        record = canonical_json_bytes({**document, **{name: None for name in _ADDED_IN_1_1}})
+    version = document.get("schema_version") if isinstance(document, dict) else None
+    minor = int(version[2:]) if isinstance(version, str) and version[:2] == "1." and version[2:].isdigit() else None
+    if minor is not None:
+        later = tuple(name for added, names in _ADDED.items() if added > minor for name in names)
+        if any(name in document for name in later):
+            raise ContractError(f"schema {version} policy file names a field added later")
+        if later:
+            record = canonical_json_bytes({**document, **{name: None for name in later}})
     return load_record(PolicyVersion, record), sha256_bytes(data)
