@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "task_id": "X1A-INGEST-03",
+  "repo_id": "X1-INGEST",
+  "task_family_id": "ingest-row-issue-aggregation",
+  "doc_state": "NORMAL",
+  "task": "무효 행의 문제를 한 번에 모두 보고하고 무효 행 수를 행 단위로 센다. (1) validate.validate_row는 첫 문제에서 멈추지 않고 스키마 순서로 모든 필드를 검사하여, 문제가 하나라도 있으면 (None, 모든 Issue의 리스트)를 돌려준다. Issue의 순서는 스키마 필드 순서다. 문제가 없으면 지금처럼 (record, [])이다. 필드 하나에는 Issue가 최대 하나다(필수 값 누락 또는 값 오류). (2) Report.invalid는 무효 행 수다. 한 행에서 Issue가 여러 개 나와도 invalid는 1만 늘고 issues에는 모든 Issue가 들어간다. 너비 초과 행과 레코드 규칙 위반 행도 같다. (3) Report에 선택 인자 columns(열 이름 시퀀스, 기본값 빈 튜플)를 추가한다. sorted_issues()는 줄 번호 순으로, 같은 줄 안에서는 열이 없는 Issue(column=None)를 먼저, 그다음 columns에 있는 열을 columns 순서로, columns에 없는 열은 그 뒤에 이름순으로 둔다. 기본값(빈 columns)에서는 지금처럼 열 이름순이다. Pipeline.run은 스키마의 필드 이름 순서를 columns로 넘긴 Report를 만든다. to_text()는 sorted_issues()의 순서를 따른다. (4) 바뀌지 않는 것: Report.summary()의 키, 카운터 불변식(accepted+invalid+duplicates+rejected == total_rows), Issue의 필드와 text(), by_column()의 결과 형식.",
+  "mandatory_text": "기존 공개 함수·메서드의 이름과 시그니처를 유지하세요(Report의 새 선택 인자는 예외). validate.py, report.py, pipeline.py만 수정하세요. 공개 검사 파일을 변경하지 마세요.",
+  "allowed_change_paths": ["pipeline.py", "report.py", "validate.py"],
+  "approved_check_ids": ["X1A-INGEST-03-P-FUNC", "X1A-INGEST-03-P-REG"]
+}
