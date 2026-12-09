@@ -1386,6 +1386,10 @@
 
 **공개 테스트 고정 실행 (2026-12-09, 사용자 결정).** 트랙 A Main 규칙에 맞춘다. `container_checks`는 신뢰 경로(공개 테스트 파일)를 에이전트 스냅숏이 아니라 공개 기준 커밋의 바이트로 항상 스테이징해 실행한다(수정·삭제 모두). 수정이 있었으면 결과에 `PUBLIC_TEST_RESTORED` 경고만 남긴다. 실패 위치(frame) 계산도 신뢰 경로는 기준 바이트를 쓴다. `PUBLIC_TEST_CHANGED`/`NOT_RUN` 규칙은 트랙 B에서 없어진다. 에이전트가 고친 테스트 파일은 패치에 그대로 남는다(최종 판정은 큐레이터의 숨은 테스트). 검증(Docker): 공개 테스트를 import 시 예외를 내는 내용으로 바꾸거나 지워도 검사는 PASS(25건)와 경고를 낸다. 새 계획: E `801887cf1e09bc9a509c52d68281640d8cafec963f8dc7751d35a531208a2e90`(사전 점검 `preflight-20261209T141952Z-ea5fe813`), A `1ec37273a538eac83bb81bfb15e1b434560b70483ad660c588ae0e6b59d879ba`(`preflight-20261209T142139Z-5774233e`), 모두 `MODEL_FREE_VERIFIED`.
 
+**Dev E 실제 실행: 복구 전달 후 공개 검사 통과 (2026-12-09).** 계획 `801887cf…`, `results/track-b-dev/execute-20261209T142434Z-f95a99c3/`. `LIVE_RUN_RECORDED`, `COMPLETED`, 2턴(약 4.5분), 복구 예약·전달 각 1회, 오류 항목·로그인 정보 노출·토큰 갱신 없음, 사용량 1,159,458 토큰(관측). 1턴: 에이전트는 sqlparse 경로(`analyzer.py`)를 고쳤지만 공개 재현 검사는 FAIL(2/2)이었고 회귀는 PASS였다. 감지는 T1·T4였다. 그래프 진단이 `RELOCALIZE`, 대상 `sqllineage/runner.py`를 골랐고 DCC 복구 컨텍스트로 같은 세션에 전달했다. 2턴: 에이전트는 "근거가 `LineageRunner`를 가리킨다"며 방언 선택을 확인했다. 그 결과 Redshift가 sqlparse가 아닌 SQLFluff를 쓴다는 것을 찾아 `sqlfluff/extractors/create_insert.py`를 고쳤고, 앞선 sqlparse 수정은 되돌렸다. 공개 재현 테스트에도 사례를 추가했다. 턴 후 공개 검사는 재현 PASS(2/2)·회귀 PASS(14)였고, 둘 다 `PUBLIC_TEST_RESTORED` 경고(고정 테스트로 실행)가 붙었다. 최종 패치는 `create_insert.py`와 공개 테스트 파일이다. 독립 판정(숨은 테스트)은 아직 없다. 트랙 B 큐레이터 판정 경로가 필요하다. 표본 1건의 Dev 관찰이라 효과 주장 근거가 아니다(A의 같은 과제 1회는 미해결).
+
+**트랙 B 독립 판정 경로 (2026-12-09, 사용자 승인).** `evaluation/track_b_curator.py`는 큐레이터 경계 안에서만 실행한다. 키트 `private/<과제>/eval.json`(데이터셋 `test_patch`·`FAIL_TO_PASS`·`PASS_TO_PASS`)과 기존 `gold.patch`를 쓴다. `calibrate`는 공개 기준에서 gold 없이/있이 숨은 테스트를 돌린다. 기준에서 실패하고 gold로 통과하는 F2P, gold로 통과하는 P2P만 남겨 `calibration.json`에 적는다(평가기 코드 해시 고정, 바뀌면 재보정). `evaluate`는 `--network none` 새 컨테이너에서 공개 기준 커밋을 다시 만들고 실행 기준과 같은지 확인한다. 이어서 에이전트 변경 파일을 쓰고, `test_patch`가 건드리는 파일은 공개 기준으로 되돌린 뒤 `test_patch`를 적용한다(에이전트의 테스트 수정은 판정에 쓰지 않음, SWE-bench 관례). 그다음 pytest JUnit으로 보정된 ID를 판정한다. 노드 ID가 하나라도 없으면 pytest가 전체를 중단하므로 테스트 파일 단위로 실행한다. 트랙 B에는 지시 준수 묶음이 없어 `instruction_status`는 PASS로 둔다. 키트 밖으로는 `EvaluationResult`와 매니페스트 해시만 나온다. Dev 실행은 `--run <실행 디렉터리>`로 요청을 만든다(키트 매니페스트에 묶음). Main은 기존처럼 사전 기록된 요청을 쓴다. 검증(Docker, P01 이미지, 직접 만든 합성 숨은 테스트·gold): 보정은 F2P 1, P2P 1을 남기고 없는 ID 1을 뺐다. 맞는 제출은 PASS, 틀린 제출은 FAIL(`FUNCTIONAL_FAILURE`)이었고, 두 제출 모두 숨은 테스트 파일을 "항상 통과"로 고쳤지만 무시됐다. 큐레이터 안내: `docs/project/TRACKB_B2_EVALUATOR.md`. 실제 데이터 보정·판정은 큐레이터 세션 몫이며 아직 안 했다.
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1640,6 +1644,8 @@ flowchart TD
 | 2026-12-09 | DL-044 | Dev E 준비 | 트랙 B | `dev_live --condition E`(3턴·복구 2회), 모델 호출 없는 E 사전 점검에서 복구 경로 확인, 계획 `0a57fcee…` | 개발 세션 | `dev_live.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | Dev E 실제 실행 | 트랙 B | 에이전트가 공개 테스트 파일을 수정해 검사 NOT_RUN·T5, 복구 미개입; 트랙 A Main 규칙과 차이(미결) | 사용자·개발 세션 | `results/track-b-dev/execute-20261209T140544Z-f558dc2d/` | 해당 없음 |
 | 2026-12-09 | DL-044 | 공개 테스트 고정 실행 | 트랙 B | 신뢰 테스트를 기준 바이트로 항상 실행(트랙 A Main 규칙), 수정은 `PUBLIC_TEST_RESTORED` 경고; 새 계획 E `801887cf…`·A `1ec37273…` | 사용자 | `container_checks.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | Dev E 실제 실행(복구 후 통과) | 트랙 B | T1·T4 → RELOCALIZE(`runner.py`) 전달, 2턴에 SQLFluff 경로 수정, 공개 검사 PASS; 독립 판정 미실시 | 사용자·개발 세션 | `results/track-b-dev/execute-20261209T142434Z-f95a99c3/` | 해당 없음 |
+| 2026-12-09 | DL-044 | 트랙 B 독립 판정 경로 | 트랙 B | 큐레이터 평가기(보정·매니페스트·판정), 테스트 경로 초기화 후 `test_patch`, 합성 키트로 PASS/FAIL 검증 | 사용자·개발 세션 | `evaluation/track_b_curator.py`, `TRACKB_B2_EVALUATOR.md` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 
