@@ -1301,6 +1301,19 @@
 - **관찰:** Codex는 모델 호출 외에 `chatgpt.com`, `ab.chatgpt.com`, `api.github.com`(CONNECT)에도 나가려 했고, 모두 거부됐는데도 실행은 정상 종료했다. 실제 실행의 허용 목록은 인증 방식에 따라 정한다. API 키라면 `api.openai.com:443`만, ChatGPT 로그인이라면 `chatgpt.com:443` 등 Codex 백엔드가 필요하다. 어느 쪽이든 실제 승인 실행 전에 확정한다. 거부 로그는 실행 기록으로 보존한다.
 - **한계:** 허용 호스트로는 데이터가 나갈 수 있다(모델 API 자체). 프록시는 내부 네트워크 쪽 `0.0.0.0`에서 듣지만 호스트에 포트를 공개하지 않는다.
 
+**B1 실행기 연결 (2026-12-09, 실제 모델 호출 0, 외부 인터넷 연결 0).**
+- `src/aah/runtime/container_run.py` `ContainerRun`: 한 번의 트랙 B 실행 수명 주기. `start`(볼륨·내부 네트워크·프록시·과제 컨테이너 기동, `/testbed`가 깨끗한 git 체크아웃인지 확인하고 기준 커밋 기록) → `dispatch(codex_args, message, seconds)`(클라이언트 컨테이너에서 Codex 한 턴, Windows 실행기와 같은 `JobResult` 반환) → `quiesce`(과제 컨테이너에 남은 프로세스 종료) → `patch`(기준 커밋 대비 `/testbed` binary diff, 새 파일 포함) → `close`(컨테이너·네트워크·볼륨·인증 폴더 삭제 후 확인).
+- 클라이언트 진입점 `container_bridge/client_launch.py`: 중계를 띄우고 Codex를 실행한다. Codex는 `-C` 폴더를 클라이언트 쪽에서도 확인하므로 빈 폴더를 만든다(실제 파일은 과제 컨테이너에 있다).
+- **인증 정보 전달:** 호출자가 지정한 인증 파일(예: `auth.json`)을 실행별 임시 폴더에 복사(0600)하고, 클라이언트 컨테이너에만 `CODEX_HOME`으로 마운트한다. argv·환경 변수·과제 컨테이너에는 들어가지 않는다. 캡처한 출력과 패치에서 인증 값(12자 이상 문자열)을 찾으면 `[REDACTED]`로 바꾸고 `credential_leak`를 표시한다. 종료 시 폴더를 지운다.
+- **시간 초과:** 제한 시간이 지나면 클라이언트 컨테이너를 `docker kill`하고 `TIMED_OUT`, 종료 코드 `null`로 기록한다. 이어서 `quiesce`와 `close`가 정상 동작한다.
+- **패치 추출:** 과제 저장소의 index를 건드리지 않도록 임시 index에서 `read-tree <기준> → add -A → diff --cached --binary`. git의 `core.fsmonitor`·`hooksPath`·`excludesFile`은 무력화한다. 한계: 에이전트가 `.gitignore`나 `.git/info/exclude`를 고치면 일부 새 파일이 패치에서 빠질 수 있다(`.gitignore` 변경 자체는 패치에 보인다).
+- 테스트 `tests/isolation/test_track_b_run.py`(순수 3개 + Docker 2개, P01 이미지, 가짜 모델): 
+  - 한 턴: 기존 파일 수정과 새 파일이 패치에 들어감. 과제 컨테이너에서 `/codex-home` 없음, 인증 값 환경 변수 0개. 가짜 모델이 인증 값을 출력하게 했을 때 결과에는 `[REDACTED]`만 남고 `credential_leak` 표시. `docker inspect`에 인증 값·폴더 경로 없음. 종료 후 인증 폴더·컨테이너·네트워크·볼륨 없음.
+  - 남은 프로세스: Codex 실행 서버는 명령에서 백그라운드로 띄운 프로세스를 스스로 정리했다(0개). `quiesce`는 과제 컨테이너에 직접 심은 프로세스를 찾아 종료함을 따로 확인.
+  - 시간 초과: 가짜 모델이 600초 지연, 제한 8초 → `TIMED_OUT`, 빈 패치, 정리 확인.
+  - 트랙 B 테스트 전체 12 passed.
+- **남은 것:** 실제 인증 방식과 허용 목록 확정(API 키 또는 ChatGPT 로그인), `web_search`·`multi_agent_v1` 처리 결정, 실행 기록(원시 이벤트·패치·dispatch 기록)을 기존 Evidence Ledger 형식으로 저장하는 연결, 그리고 승인된 Dev 실제 실행 1회.
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1538,6 +1551,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 가짜 모델 종단 시험 기록 | 트랙 B | Windows 클라이언트 불가, Linux 클라이언트 컨테이너 + 네트워크 없는 과제 컨테이너(unix socket) 동작. Codex 샌드박스는 bubblewrap 부재로 끔 | 개발 세션 | 해당 없음 | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 실행 경로 코드화 | 트랙 B | `container_exec.py`·bridge·fixture·격리 테스트(5 passed). 과제 컨테이너 root·`/etc` 쓰기 가능 확인, 패치는 `/testbed` diff로만 추출 | 개발 세션 | `test_track_b_container.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 네트워크 제한 | 트랙 B | 내부 네트워크 + 허용 목록 프록시. 직접 연결 차단, 목록 밖 403, Codex 프록시 경유 확인(7 passed). Codex 부가 연결(chatgpt.com 등) 거부 관찰 | 개발 세션 | `egress_proxy.py`, `egress_checks.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | B1 실행기 연결 | 트랙 B | `ContainerRun`: 인증 파일 전달·출력 가림, 시간 초과 종료, 남은 프로세스 종료, `/testbed` 패치 추출, 정리 확인(트랙 B 12 passed) | 개발 세션 | `container_run.py`, `test_track_b_run.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

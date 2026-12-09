@@ -102,10 +102,12 @@ class ContainerPlan:
                 "-v", f"{self.volume}:{SOCKET_DIR}", "--entrypoint", "python", self.task_image,
                 f"{BRIDGE_MOUNT}/unix_listen.py", SOCKET, "--", CODEX, "exec-server", "--listen", "stdio")
 
-    def client_argv(self, command, *, mounts=(), env=()):
+    def client_argv(self, command, *, mounts=(), env=(), writable=()):
         """``command`` runs in the client container; ``mounts`` are extra ``(host, container)``
-        read-only pairs; ``env`` are ``NAME=value`` strings (never credentials in argv)."""
+        read-only pairs and ``writable`` read-write ones (the per-run Codex home only); ``env``
+        are ``NAME=value`` strings (never credentials in argv)."""
         extra = [arg for host, target in mounts for arg in ("-v", f"{host}:{target}:ro")]
+        extra += [arg for host, target in writable for arg in ("-v", f"{host}:{target}")]
         if self.egress_allow:
             proxy = (f"HTTP_PROXY={self.proxy_url}", f"HTTPS_PROXY={self.proxy_url}",
                      f"http_proxy={self.proxy_url}", f"https_proxy={self.proxy_url}",

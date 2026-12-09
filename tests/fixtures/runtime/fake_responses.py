@@ -8,6 +8,7 @@ inside the client container.
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_SCRIPT = "pwd"
@@ -49,6 +50,8 @@ def handler(state, script):
             with state.lock:
                 state.requests.append({"path": self.path, "body": body})
                 turn = sum(r["path"].endswith("/responses") for r in state.requests)
+            if turn == 1 and os.environ.get("FAKE_DELAY"):
+                time.sleep(float(os.environ["FAKE_DELAY"]))
             if not self.path.endswith("/responses"):
                 self.send_response(404)
                 self.end_headers()
@@ -83,7 +86,6 @@ def start(script=None, host="127.0.0.1", port=0):
 
 if __name__ == "__main__":  # standalone "outside world" model server for egress tests
     import sys
-    import time
     _, state = start(host="0.0.0.0", port=int(sys.argv[1]) if len(sys.argv) > 1 else 8080)
     print("serving", flush=True)
     while True:
