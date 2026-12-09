@@ -6,6 +6,10 @@ inside a network-free task container.
                                                                      ║ unix socket (shared volume)
                                        unix_listen ──stdio──> codex exec-server ◄╝
 
+With ``egress_allow`` set, the client sits on an ``--internal`` Docker network (no route out) and
+reaches the outside only through ``egress_proxy.py``, which allows the listed ``host:port`` pairs
+and nothing else. Without it the client has no network at all.
+
 Only argv is built here; callers run it. Both containers drop all capabilities and forbid
 privilege escalation. The task container never receives credentials or a network. The Codex
 sandbox is off inside the task container (no bubblewrap there); the container is the boundary.
@@ -23,6 +27,7 @@ RELAY_MOUNT = "/aah-relay/exec_relay.py"
 SOCKET_DIR = "/aah-sock"
 SOCKET = f"{SOCKET_DIR}/exec.sock"
 WORKDIR = "/testbed"
+PROXY_PORT = 3128
 HARDENING = ("--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "512")
 NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
 PINNED = re.compile(r"[^\s@]+@sha256:[0-9a-f]{64}")
@@ -34,7 +39,8 @@ class ContainerPlan:
     task_image: str
     client_image: str
     codex_binary: Path
-    client_network: str = "none"
+    egress_allow: tuple = ()
+    egress_network: str = "bridge"
     workdir: str = WORKDIR
 
     def __post_init__(self):
@@ -44,8 +50,12 @@ class ContainerPlan:
             raise ValueError("task image must be pinned by digest")
         if not PurePosixPath(self.workdir).is_absolute():
             raise ValueError("workdir must be an absolute container path")
-        if self.client_network == "host":
-            raise ValueError("the client container may not share the host network")
+        if self.egress_network in ("host", "none") or not NAME.fullmatch(self.egress_network):
+            raise ValueError("egress network must be a named Docker network other than host/none")
+        for item in self.egress_allow:
+            host, sep, port = item.rpartition(":")
+            if not sep or not host or not port.isdigit() or "/" in host:
+                raise ValueError(f"egress allow entry must be host:port, got {item!r}")
 
     @property
     def volume(self):
@@ -58,6 +68,29 @@ class ContainerPlan:
     @property
     def client_name(self):
         return f"aah-{self.run_name}-client"
+
+    @property
+    def internal_network(self):
+        return f"aah-{self.run_name}-int"
+
+    @property
+    def proxy_name(self):
+        return f"aah-{self.run_name}-egress"
+
+    @property
+    def proxy_url(self):
+        return f"http://{self.proxy_name}:{PROXY_PORT}"
+
+    def egress_argv(self):
+        """Setup commands, in order, for the internal network and the proxy (empty if no egress)."""
+        if not self.egress_allow:
+            return ()
+        allow = [arg for item in self.egress_allow for arg in ("--allow", item)]
+        return (("docker", "network", "create", "--internal", self.internal_network),
+                ("docker", "run", "-d", "--rm", "--name", self.proxy_name, "--network", self.internal_network,
+                 *HARDENING, "-v", f"{BRIDGE}:{BRIDGE_MOUNT}:ro", "--entrypoint", "python", self.client_image,
+                 f"{BRIDGE_MOUNT}/egress_proxy.py", "--listen", f"0.0.0.0:{PROXY_PORT}", *allow),
+                ("docker", "network", "connect", self.egress_network, self.proxy_name))
 
     def volume_argv(self):
         return ("docker", "volume", "create", self.volume)
@@ -73,8 +106,14 @@ class ContainerPlan:
         """``command`` runs in the client container; ``mounts`` are extra ``(host, container)``
         read-only pairs; ``env`` are ``NAME=value`` strings (never credentials in argv)."""
         extra = [arg for host, target in mounts for arg in ("-v", f"{host}:{target}:ro")]
+        if self.egress_allow:
+            proxy = (f"HTTP_PROXY={self.proxy_url}", f"HTTPS_PROXY={self.proxy_url}",
+                     f"http_proxy={self.proxy_url}", f"https_proxy={self.proxy_url}",
+                     "NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost")
+            env = (*proxy, *env)
+        network = self.internal_network if self.egress_allow else "none"
         environment = [arg for item in env for arg in ("-e", item)]
-        return ("docker", "run", "--rm", "-i", "--name", self.client_name, "--network", self.client_network,
+        return ("docker", "run", "--rm", "-i", "--name", self.client_name, "--network", network,
                 *HARDENING, *environment, "-v", f"{self.codex_binary}:{CODEX}:ro",
                 "-v", f"{BRIDGE}:{BRIDGE_MOUNT}:ro",
                 "-v", f"{Path(__file__).with_name('exec_relay.py')}:{RELAY_MOUNT}:ro",
@@ -85,5 +124,6 @@ class ContainerPlan:
         return ("python", f"{BRIDGE_MOUNT}/unix_pipe.py", SOCKET)
 
     def cleanup_argv(self):
-        return (("docker", "rm", "-f", self.client_name, self.executor_name),
+        return (("docker", "rm", "-f", self.client_name, self.executor_name, self.proxy_name),
+                ("docker", "network", "rm", self.internal_network),
                 ("docker", "volume", "rm", "-f", self.volume))

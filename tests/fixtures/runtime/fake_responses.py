@@ -74,8 +74,17 @@ def handler(state, script):
     return Handler
 
 
-def start(script=None):
+def start(script=None, host="127.0.0.1", port=0):
     state = State()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(state, script or os.environ.get("FAKE_SCRIPT", DEFAULT_SCRIPT)))
+    server = ThreadingHTTPServer((host, port), handler(state, script or os.environ.get("FAKE_SCRIPT", DEFAULT_SCRIPT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, state
+
+
+if __name__ == "__main__":  # standalone "outside world" model server for egress tests
+    import sys
+    import time
+    _, state = start(host="0.0.0.0", port=int(sys.argv[1]) if len(sys.argv) > 1 else 8080)
+    print("serving", flush=True)
+    while True:
+        time.sleep(3600)
