@@ -1,7 +1,7 @@
-"""Track B Dev run (DL-044): one condition A slot on SWELIVE-P01 through the container path.
+"""Track B Dev run (DL-044): one condition A or E slot on SWELIVE-P01 through the container path.
 
-    python -m benchmarks.track_b.dev_live preflight --codex-linux <path>
-    python -m benchmarks.track_b.dev_live execute   --codex-linux <path> --plan <plan sha256>
+    python -m benchmarks.track_b.dev_live preflight --codex-linux <path> [--condition E]
+    python -m benchmarks.track_b.dev_live execute   --codex-linux <path> [--condition E] --plan <plan sha256>
 
 ``preflight`` makes no model call: the same slot, checks and orchestrator run against a fake model
 API on a private Docker network, without credentials. It prints the plan hash. ``execute`` is the
@@ -34,7 +34,7 @@ from aah.workflow.budget import Limits
 from aah.workflow.orchestrator import run_prepared_experiment
 from aah.workspace.patch import store_bytes
 from aah.workspace.snapshot import read_base
-from benchmarks.main_public.main_schedule import MainRuntime
+from benchmarks.main_public.main_schedule import REVIEW_STOPS, MainRuntime
 from benchmarks.smoke import live_dev01, s4
 from benchmarks.track_b import public
 
@@ -42,7 +42,8 @@ ROOT = public.ROOT
 RESULTS = ROOT / "results" / "track-b-dev"
 EXPERIMENT_ID = "aah-track-b-dev-v1"
 TASK = "SWELIVE-P01"
-CONDITION = Condition.A
+# condition: (limits, recovery cap). E follows the pilot recovery cap of 2 (AGENTS.md §5.5).
+CONDITIONS = {"A": (Limits(900_000, 1, 0, 100, 15_000), 0), "E": (Limits(1_800_000, 3, 2, 100, 15_000), 2)}
 POLICY = ROOT / "configs/policy/aah-policy-v6.json"
 POLICY_SHA256 = "2af2105c12eff649677daaf9dc5f62baa938f14ddda5da35f49fba177e6d9f97"
 CLIENT_IMAGE = "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
@@ -55,7 +56,6 @@ RIPGREP_SHA256 = "e62198eb19b136b88c330af83647b5a962cb99b6b1f066758568f12de19748
 # ChatGPT login candidates; the first execute's egress record confirms or corrects them.
 EGRESS = ("chatgpt.com:443", "auth.openai.com:443")
 TURN_SECONDS = 600
-LIMITS = Limits(900_000, 1, 0, 100, 15_000)
 SUPPLEMENT_CAP = 2048
 # The user request is the issue text exactly as the dataset gives it, after one fixed line.
 REQUEST = "Resolve the following issue in this repository.\n\n{issue}"
@@ -105,7 +105,8 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def plan_record(codex_linux):
+def plan_record(codex_linux, condition):
+    limits, recovery_cap = CONDITIONS[condition]
     """Everything the run depends on; its hash is what the user approves."""
     task = public.load(TASK)
     policy, policy_hash = load_policy_version(POLICY)
@@ -122,21 +123,23 @@ def plan_record(codex_linux):
     code = {p.relative_to(ROOT).as_posix(): sha256_bytes(p.read_bytes().replace(b"\r\n", b"\n"))
             for base in ("src/aah", "benchmarks/track_b", "benchmarks/smoke", "benchmarks/main_public")
             for p in sorted((ROOT / base).rglob("*.py"))}
-    return {"schema_version": "1.0", "experiment_id": EXPERIMENT_ID, "task": TASK, "condition": CONDITION.value,
+    return {"schema_version": "1.0", "experiment_id": EXPERIMENT_ID, "task": TASK, "condition": condition,
+            "recovery_cap": recovery_cap,
             "task_image": task.image, "client_image": CLIENT_IMAGE, "codex_linux_sha256": CODEX_LINUX_SHA256,
             "code_mode_host_sha256": CODE_MODE_HOST_SHA256, "ripgrep_sha256": RIPGREP_SHA256,
             "public_record_sha256": task.record_sha256, "policy": {"path": "configs/policy/aah-policy-v6.json",
                                                                    "sha256": policy_hash},
             "model": live_dev01.MODEL, "reasoning_effort": live_dev01.EFFORT, "codex_config": list(live_config()),
             "egress_allow": list(EGRESS), "request_sha256": sha256_bytes(request_text.encode("utf-8")),
-            "limits": {"wall_ms": LIMITS.wall_ms, "max_turns": LIMITS.max_turns, "max_recoveries": LIMITS.max_recoveries,
-                       "max_transitions": LIMITS.max_transitions, "cleanup_reserve_ms": LIMITS.cleanup_reserve_ms},
+            "limits": {"wall_ms": limits.wall_ms, "max_turns": limits.max_turns, "max_recoveries": limits.max_recoveries,
+                       "max_transitions": limits.max_transitions, "cleanup_reserve_ms": limits.cleanup_reserve_ms},
             "turn_seconds": TURN_SECONDS, "supplement_cap": SUPPLEMENT_CAP,
             "code_sha256": sha256_bytes(canonical_json_bytes(code))}, request_text
 
 
-def run(mode, codex_linux, plan_hash=None, credentials=None):
-    plan, request_text = plan_record(codex_linux)
+def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None):
+    plan, request_text = plan_record(codex_linux, condition)
+    limits, recovery_cap = CONDITIONS[condition]
     digest = sha256_bytes(canonical_json_bytes(plan))
     if mode == "execute":
         if plan_hash != digest:
@@ -169,7 +172,7 @@ def run(mode, codex_linux, plan_hash=None, credentials=None):
         fixed = FixedRequirements(TASK, request_text, sha256_bytes(request_text.encode("utf-8")), "track-b-container",
                                   tuple(c.check_id for c in task.checks))
         request = RunRequest(run_id, TASK, EXPERIMENT_ID, RepositoryRef(TASK.lower(), source, commit), fixed,
-                             resolve_condition(CONDITION), digest, "research")
+                             resolve_condition(Condition(condition)), digest, "research")
         check, evidence = container_checks(task.image, read_base(source, commit), task.checks,
                                            repo_id=TASK.lower(), base_commit=commit,
                                            image_base=read_base(source, environment))
@@ -191,15 +194,16 @@ def run(mode, codex_linux, plan_hash=None, credentials=None):
 
         def experiment(manager, handle, dispatch, unchanged):
             runtime = MainRuntime(request, handle, store.root, s4.LIVE_CONFIG, dispatch, live_dev01._event_summary,
-                                  live_dev01.EVENT_TYPES, unchanged, experiment_id=EXPERIMENT_ID, recovery_cap=0,
+                                  live_dev01.EVENT_TYPES, unchanged, experiment_id=EXPERIMENT_ID, recovery_cap=recovery_cap,
                                   task_ids=frozenset({TASK}))
-            print("TRACK_B_DEV_START", mode, TASK, CONDITION.value, flush=True)
+            print("TRACK_B_DEV_START", mode, TASK, condition, flush=True)
             result = run_prepared_experiment(request, runtime=runtime, config=s4.LIVE_CONFIG, manager=manager,
-                                             handle=handle, store=store, limits=LIMITS, check=check,
+                                             handle=handle, store=store, limits=limits, check=check,
                                              supplement_cap=SUPPLEMENT_CAP, baseline_checks=True,
                                              policy_version=policy, allowed_paths=allowed)
             operator.update(stop_reason=result.stop_reason, public_check_status=result.public_check_status,
                             artifact_status=result.artifact_status, turns_used=result.turns_used,
+                            recoveries_reserved=result.recoveries_reserved,
                             frozen_patch=None if result.frozen_patch is None else result.frozen_patch.patch_hash)
 
         run_container_slot(request, plan=plan_, credentials=credentials_, work_root=work / "work",
@@ -210,10 +214,12 @@ def run(mode, codex_linux, plan_hash=None, credentials=None):
         clean = (not operator["agent_errors"] and operator.get("container_cleanup_confirmed") and operator.get("workspace_cleaned")
                  and not operator.get("credential_leak") and operator.get("artifact_status") == "complete")
         if mode == "preflight":
-            ok = clean and operator["launch_attempts"] == 1 and operator.get("stop_reason") == "COMPLETED"
+            ok = (clean and operator["launch_attempts"] == operator.get("turns_used", -1) >= 1
+                  and operator.get("stop_reason") not in REVIEW_STOPS)
             operator["status"] = "MODEL_FREE_VERIFIED" if ok else "PREFLIGHT_FAILED"
         else:
-            operator["status"] = "LIVE_RUN_RECORDED" if clean and operator["launch_attempts"] == 1 else "REVIEW_REQUIRED"
+            operator["status"] = ("LIVE_RUN_RECORDED" if clean and operator["launch_attempts"] == operator.get("turns_used")
+                                  and operator.get("stop_reason") not in REVIEW_STOPS else "REVIEW_REQUIRED")
     except Exception as error:
         operator["error"] = f"{type(error).__name__}: {error}"
         raise
@@ -250,15 +256,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mode", choices=("plan", "preflight", "execute"))
     parser.add_argument("--codex-linux", type=Path, required=True)
+    parser.add_argument("--condition", choices=sorted(CONDITIONS), default="A")
     parser.add_argument("--plan", help="execute: the plan SHA-256 printed by preflight")
     parser.add_argument("--auth", type=Path, default=Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "auth.json")
     args = parser.parse_args(argv)
     if args.mode == "plan":
-        plan, _ = plan_record(args.codex_linux)
+        plan, _ = plan_record(args.codex_linux, args.condition)
         print(json.dumps(plan, indent=2))
         print("PLAN_SHA256", sha256_bytes(canonical_json_bytes(plan)))
         return 0
-    operator = run(args.mode, args.codex_linux, args.plan, args.auth if args.mode == "execute" else None)
+    operator = run(args.mode, args.codex_linux, args.condition, args.plan, args.auth if args.mode == "execute" else None)
     return 0 if operator["status"] in ("MODEL_FREE_VERIFIED", "LIVE_RUN_RECORDED") else 1
 
 
