@@ -30,3 +30,6 @@ evaluation/x1_gate.py -text
 evaluation/x1_curator.py -text
 docs/project/X2_*.md -text
 evaluation/x2_seeds.py -text
+# Track B (DL-044) curator public records and the instructions they pin: exact bytes (SHA-256 checked on load).
+benchmarks/track_b/b2_public/** -text
+docs/project/TRACKB_*.md -text
