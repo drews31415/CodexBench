@@ -16,12 +16,18 @@ from .wire import ContractError, Identifier, WireRecord, canonical_json_bytes, l
 # Fields added after schema 1.0, by the minor version that added them. A file of an earlier minor
 # version predates them and reads them as null (the v1 rule); from that version on they are
 # required like every other field.
-_ADDED = {1: ("t2_min_duplicates",), 2: ("completion_rule",)}
+_ADDED = {1: ("t2_min_duplicates",), 2: ("completion_rule",), 3: ("graph_rules",)}
 
 # Completion observation (DL-040). ``None`` records a completion only from an explicit
 # ``completion.declared`` runtime event; ``exec_turn_end`` also treats a normal end of a Codex CLI
 # exec turn that produced a final agent message as an implicit completion declaration.
 COMPLETION_RULES = ("exec_turn_end",)
+
+# Graph strategy rules (DL-043). ``None`` keeps the file-level v2 rules. ``symbol-v1``: a best-score
+# tie across at most ``TIE_FILES`` files targets all of them, an alternative is excluded only when
+# its symbol overlaps a current change hunk, and a T4 failure localized (failure frame or public
+# test dependency) to an unchanged function or class may relocalize to it.
+GRAPH_RULES = ("symbol-v1",)
 
 
 @dataclass(frozen=True)
@@ -39,10 +45,13 @@ class PolicyVersion(WireRecord):
     t2_min_duplicates: int | None = None
     # Left out of the canonical bytes while unset so that v1–v3 records keep their hashes.
     completion_rule: Identifier | None = field(default=None, metadata={"omit_if_none": True})
+    graph_rules: Identifier | None = field(default=None, metadata={"omit_if_none": True})
 
     def validate(self) -> None:
         if self.completion_rule is not None and self.completion_rule not in COMPLETION_RULES:
             raise ContractError("unknown completion rule")
+        if self.graph_rules is not None and (self.graph_rules not in GRAPH_RULES or not self.restrict_to_allowed_paths):
+            raise ContractError("graph rules need a known value and allowed-path restriction")
         if self.t2_min_duplicates is not None and self.t2_min_duplicates < 1:
             raise ContractError("t2_min_duplicates must be positive")
         if len(set(self.decision_ids)) != len(self.decision_ids):

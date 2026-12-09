@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import asdict
+import json
 from pathlib import Path
 from time import monotonic
 
@@ -391,11 +392,17 @@ class _Run:
                     graph, receipt = self._graph(view, detection)
             approved = self.request.fixed.approved_check_ids
             restrict = self.policy_version.restrict_to_allowed_paths
+            symbols = None
+            if graph and self.policy_version.graph_rules:
+                document = json.loads((self.store.root / "graphs" / f"{receipt['graph_id']}.json").read_bytes())
+                symbols = controller.symbol_index(document, diagnosis.changes, self.snapshot.snapshot_id)
             strategy = controller.select(detection, graph, approved,
                                          changed_paths={r.payload["path"] for r in diagnosis.changes},
-                                         allowed_paths=self.allowed_paths if restrict else None)
+                                         allowed_paths=self.allowed_paths if restrict else None, symbols=symbols)
             if graph and strategy.strategy_id == STRATEGY:
                 receipt["fallback_reason"] = strategy.fallback or "INSUFFICIENT_TYPED_EVIDENCE"
+            if strategy.tied_paths:
+                receipt["tied_paths"] = list(strategy.tied_paths)
             self._intervention(ref, "DECIDED", trigger_ids=[signal.kind for signal in detection.signals],
                                anchors=diagnosis.anchors, strategy=strategy.strategy_id, checkpoint_key=checkpoint,
                                evidence_ids=strategy.evidence_ids, targets=strategy.targets, check_ids=approved,
