@@ -1,0 +1,6 @@
+{
+ "candidate_id": "SWELIVE-P05",
+ "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+ "problem_statement": "update statement column lineage\n```sql\r\nupdate \r\n    public.tgt_tbl1\r\nset \r\n    email = s.email\r\nfrom\r\n    public.src_tbl1 s\r\nwhere\r\n    s.id = tgt_tbl1.id\r\n;\r\n```\n",
+ "sha256": "90048b636df7b86bccfac46d22ed550b2cc8931d9cfd106b8f267b70d0fa2baf"
+}

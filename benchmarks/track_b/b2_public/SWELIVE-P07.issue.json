@@ -1,0 +1,6 @@
+{
+ "candidate_id": "SWELIVE-P07",
+ "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+ "problem_statement": "[feature] scm to conandata helper\n### What is your suggestion?\n\nIn Conan 1.X there was the possibility via the ``scm`` feature to add something to conandata like \r\n```python\r\nconandata_yml['.conan'] = {'scm': scm_data_copied}\r\n```\r\nNow it is possible with just 3 lines:\r\n```python\r\ndef export(self):\r\n                git = Git(self, self.recipe_folder)\r\n                scm_url, scm_commit = git.get_url_and_commit()\r\n                update_conandata(self, {\"scm\": {\"commit\": scm_commit, \"url\": scm_url}})\r\n```\r\nbut it would be nice to have some one liner with one standard convention for this.\n\n### Have you read the CONTRIBUTING guide?\n\n- [ ] I've read the CONTRIBUTING guide\n",
+ "sha256": "42aa34c64275a36e5d799c36de0b31e73a9133ae1610b3a73f72912fcce56b8d"
+}

@@ -80,7 +80,7 @@ def load(candidate_id):
 
 
 def candidate_ids():
-    return sorted(p.stem for p in PUBLIC.glob("SWELIVE-*.json") if p.stem not in EXCLUDED)
+    return sorted(p.stem for p in PUBLIC.glob("SWELIVE-*.json") if "." not in p.stem and p.stem not in EXCLUDED)
 
 
 def is_test(path):

@@ -22,6 +22,10 @@ import re
 from aah.runtime.container_bridge import DIRECTORY as BRIDGE
 
 CODEX = "/opt/codex/codex"
+# Codex looks for the code-mode host next to its own binary; without it real models cannot run tools.
+CODE_MODE_HOST = "/opt/codex/codex-code-mode-host"
+# The package's codex-path/rg, which Codex puts on the agent's PATH (track A has it too).
+RIPGREP = "/usr/local/bin/rg"
 BRIDGE_MOUNT = "/aah-bridge"
 RELAY_MOUNT = "/aah-relay/exec_relay.py"
 SOCKET_DIR = "/aah-sock"
@@ -42,6 +46,8 @@ class ContainerPlan:
     egress_allow: tuple = ()
     egress_network: str = "bridge"
     workdir: str = WORKDIR
+    code_mode_host: Path | None = None
+    ripgrep: Path | None = None
 
     def __post_init__(self):
         if not NAME.fullmatch(self.run_name):
@@ -98,6 +104,7 @@ class ContainerPlan:
     def executor_argv(self):
         return ("docker", "run", "-d", "--rm", "--name", self.executor_name, "--network", "none", *HARDENING,
                 "-e", "CODEX_HOME=/tmp/codex-exec", "-w", self.workdir,
+                *(("-v", f"{self.ripgrep}:{RIPGREP}:ro") if self.ripgrep else ()),
                 "-v", f"{self.codex_binary}:{CODEX}:ro", "-v", f"{BRIDGE}:{BRIDGE_MOUNT}:ro",
                 "-v", f"{self.volume}:{SOCKET_DIR}", "--entrypoint", "python", self.task_image,
                 f"{BRIDGE_MOUNT}/unix_listen.py", SOCKET, "--", CODEX, "exec-server", "--listen", "stdio")
@@ -119,6 +126,7 @@ class ContainerPlan:
                 *HARDENING, *environment, "-v", f"{self.codex_binary}:{CODEX}:ro",
                 "-v", f"{BRIDGE}:{BRIDGE_MOUNT}:ro",
                 "-v", f"{Path(__file__).with_name('exec_relay.py')}:{RELAY_MOUNT}:ro",
+                *(("-v", f"{self.code_mode_host}:{CODE_MODE_HOST}:ro") if self.code_mode_host else ()),
                 "-v", f"{self.volume}:{SOCKET_DIR}", *extra, self.client_image, *command)
 
     def relay_command(self):

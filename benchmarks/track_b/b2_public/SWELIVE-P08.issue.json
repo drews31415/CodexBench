@@ -1,0 +1,6 @@
+{
+ "candidate_id": "SWELIVE-P08",
+ "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+ "problem_statement": "[feature] Recipe definition of options with medium precedence over profiles\n### What is your suggestion?\n\nSo some recipes can define ``hwloc*:shared=True``, that has higher precedence than profile ``*:shared=False``, but lower than profile ``hwloc*:shared=False``.\r\n\r\ncc @uilianries \n\n### Have you read the CONTRIBUTING guide?\n\n- [ ] I've read the CONTRIBUTING guide\n[question] Force option values on requirements\n### What is your question?\n\nThe Documentation of the `configure()` method (https://docs.conan.io/2/reference/conanfile/methods/configure.html) states the following: \r\n\r\n> The definition of options values is only a “suggestion\" [...]\r\n\r\nIs there any chance to force an option onto a dependency. Or at least automatically check if the set option was actually used?\r\n\r\nIn our case we have several libraries, all depending on Qt. Some of them need specific modules of Qt, so they configure those in their recipe. But this only seems to have an effect in some cases, totally not obvious when.\n\n### Have you read the CONTRIBUTING guide?\n\n- [X] I've read the CONTRIBUTING guide\n",
+ "sha256": "d927a7c85e4cc8145e1bb47333b6e97acf2f0fdc057a6ff5b36f547aa55daf1c"
+}

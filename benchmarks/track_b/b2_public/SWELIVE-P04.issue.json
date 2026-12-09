@@ -1,0 +1,6 @@
+{
+ "candidate_id": "SWELIVE-P04",
+ "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+ "problem_statement": "Make `GeoDataFrame._to_geo` \"public\"\nCurrently `GeoDataFrame.to_json` uses `GeoDataFrame._to_geo` to get JSON (string) representation of GeoDataFrame.\r\n\r\nBut `GeoDataFrame._to_geo` is 'private\" (prefixed). So we can get string representation of GeoDataFrame but not dictionary.\r\n\r\nProposition: make `GeoDataFrame._to_geo` \"public\".\n",
+ "sha256": "718a8c88bacbb9b41af820e7c5372a93e9cff1b4a3e9ef300d2aa53359aaa6b0"
+}

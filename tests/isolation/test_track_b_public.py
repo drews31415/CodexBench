@@ -123,3 +123,24 @@ def test_issue_export_must_match_its_record(tmp_path, monkeypatch):
         path.write_text(json.dumps(bad), encoding="utf-8")
         with pytest.raises(public.ContractError):
             public.issue("SWELIVE-P01")
+
+
+def test_code_mode_host_is_mounted_in_the_client_only(tmp_path):
+    from aah.runtime.container_exec import CODE_MODE_HOST
+    host = tmp_path / "codex-code-mode-host"
+    plan = ContainerPlan("tcm", "img@sha256:" + "0" * 64, "client", tmp_path / "codex", code_mode_host=host)
+    assert f"{host}:{CODE_MODE_HOST}:ro" in plan.client_argv(("true",))
+    assert not any(CODE_MODE_HOST in arg for arg in plan.executor_argv())
+    from aah.runtime.container_exec import RIPGREP
+    rg = tmp_path / "rg"
+    plan = ContainerPlan("tcm", "img@sha256:" + "0" * 64, "client", tmp_path / "codex", ripgrep=rg)
+    assert f"{rg}:{RIPGREP}:ro" in plan.executor_argv() and not any(RIPGREP in a for a in plan.client_argv(("true",)))
+
+
+def test_agent_error_events_are_reported(tmp_path):
+    from benchmarks.track_b.dev_live import agent_errors
+    (tmp_path / "restricted").mkdir()
+    (tmp_path / "restricted" / "a.json").write_text(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "ok"}}))
+    assert agent_errors(tmp_path) == []
+    (tmp_path / "restricted" / "b.json").write_text(json.dumps({"type": "item.completed", "item": {"type": "error", "message": "host missing"}}))
+    assert agent_errors(tmp_path) == ["host missing"]

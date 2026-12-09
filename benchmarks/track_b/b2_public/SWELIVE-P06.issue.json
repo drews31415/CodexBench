@@ -1,0 +1,6 @@
+{
+ "candidate_id": "SWELIVE-P06",
+ "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+ "problem_statement": "set target table column name from MetaDataProvider\n**Is your feature request related to a problem? Please describe.**\r\nsql: \"insert into target select user_id, user_name from source\"\r\ntarget's column is id, name\r\ncolumn lineage 's target column is user_id, user_name from sql parse\r\n\r\n**Describe the solution you'd like**\r\nuse MetaDataProvider, search target table's column ,write to Holder.\r\nequal  \"insert into target(id, name) select user_id, user_name from source\"\r\n\r\n\r\n\n",
+ "sha256": "ea91438ff6fc18aeacd7796d6d376ca12a4d3205295a29609ce054698b860183"
+}

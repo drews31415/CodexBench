@@ -48,6 +48,10 @@ POLICY_SHA256 = "2af2105c12eff649677daaf9dc5f62baa938f14ddda5da35f49fba177e6d9f9
 CLIENT_IMAGE = "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 # @openai/codex 0.166.0 linux-x64 (npm tarball cbc00a26…, integrity verified), vendor musl binary.
 CODEX_LINUX_SHA256 = "b8a11fedf24b2dfb59a70c9e52b030f9a508dcd49cd2dd0d41956f4c785156b8"
+# Same package, bin/codex-code-mode-host: must sit next to --codex-linux (first execute ran without it).
+CODE_MODE_HOST_SHA256 = "657f4e902726e05867c937b583049d5997e057f8cd0ab40450633c9c9ef8d630"
+# Same package, codex-path/rg: must sit next to --codex-linux as ``rg`` (the second execute had no rg).
+RIPGREP_SHA256 = "e62198eb19b136b88c330af83647b5a962cb99b6b1f066758568f12de1974849"
 # ChatGPT login candidates; the first execute's egress record confirms or corrects them.
 EGRESS = ("chatgpt.com:443", "auth.openai.com:443")
 TURN_SECONDS = 600
@@ -57,6 +61,7 @@ SUPPLEMENT_CAP = 2048
 REQUEST = "Resolve the following issue in this repository.\n\n{issue}"
 DISABLED = ("apps", "plugins", "hooks", "shell_snapshot", "browser_use", "computer_use", "image_generation",
             "multi_agent", "multi_agent_v2", "daemon_auto_start", "auth_elicitation")
+FAKE_MODEL_WARNING = "Model metadata for `fake-model` not found"  # the fake API only
 FAKE_SCRIPT = "echo '# aah track B preflight' >> /testbed/README.md; echo done"
 
 
@@ -75,6 +80,27 @@ def fake_config(api):
             "-c", 'approval_policy="never"')
 
 
+def code_mode_host(codex_linux, name="codex-code-mode-host"):
+    path = Path(codex_linux).with_name(name)
+    if not path.is_file():
+        raise ContractError(f"{path} is missing")
+    return path
+
+
+def agent_errors(store_root):
+    """``error`` items Codex reported during the turn (e.g. a tool host that failed to start)."""
+    found = []
+    for path in sorted(Path(store_root, "restricted").glob("*.json")):
+        try:
+            event = json.loads(path.read_bytes())
+        except ValueError:
+            continue
+        item = event.get("item") if isinstance(event, dict) else None
+        if event.get("type") == "error" or (isinstance(item, dict) and item.get("type") == "error"):
+            found.append(str((item or event).get("message", ""))[:200])
+    return found
+
+
 def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -87,6 +113,10 @@ def plan_record(codex_linux):
         raise ContractError("policy v6 differs from the issued file")
     if sha256_file(codex_linux) != CODEX_LINUX_SHA256:
         raise ContractError("the Linux Codex binary differs from the verified 0.166.0 build")
+    if sha256_file(code_mode_host(codex_linux)) != CODE_MODE_HOST_SHA256:
+        raise ContractError("codex-code-mode-host next to the Linux Codex binary differs from the 0.166.0 build")
+    if sha256_file(code_mode_host(codex_linux, "rg")) != RIPGREP_SHA256:
+        raise ContractError("rg next to the Linux Codex binary differs from the 0.166.0 package")
     issue = public.issue(TASK)
     request_text = REQUEST.format(issue=issue)
     code = {p.relative_to(ROOT).as_posix(): sha256_bytes(p.read_bytes().replace(b"\r\n", b"\n"))
@@ -94,6 +124,7 @@ def plan_record(codex_linux):
             for p in sorted((ROOT / base).rglob("*.py"))}
     return {"schema_version": "1.0", "experiment_id": EXPERIMENT_ID, "task": TASK, "condition": CONDITION.value,
             "task_image": task.image, "client_image": CLIENT_IMAGE, "codex_linux_sha256": CODEX_LINUX_SHA256,
+            "code_mode_host_sha256": CODE_MODE_HOST_SHA256, "ripgrep_sha256": RIPGREP_SHA256,
             "public_record_sha256": task.record_sha256, "policy": {"path": "configs/policy/aah-policy-v6.json",
                                                                    "sha256": policy_hash},
             "model": live_dev01.MODEL, "reasoning_effort": live_dev01.EFFORT, "codex_config": list(live_config()),
@@ -148,10 +179,14 @@ def run(mode, codex_linux, plan_hash=None, credentials=None):
             outside = FakeOutside(name)
             outside.start()
             plan_ = ContainerPlan(name, task.image, CLIENT_IMAGE, Path(codex_linux),
-                                  egress_allow=(f"{outside.api}:8080",), egress_network=outside.network)
+                                  egress_allow=(f"{outside.api}:8080",), egress_network=outside.network,
+                                  code_mode_host=code_mode_host(codex_linux),
+                                  ripgrep=code_mode_host(codex_linux, "rg"))
             config, credentials_ = fake_config(outside.api), ()
         else:
-            plan_ = ContainerPlan(name, task.image, CLIENT_IMAGE, Path(codex_linux), egress_allow=EGRESS)
+            plan_ = ContainerPlan(name, task.image, CLIENT_IMAGE, Path(codex_linux), egress_allow=EGRESS,
+                                  code_mode_host=code_mode_host(codex_linux),
+                                  ripgrep=code_mode_host(codex_linux, "rg"))
             config, credentials_ = live_config(), (Path(credentials),)
 
         def experiment(manager, handle, dispatch, unchanged):
@@ -170,7 +205,9 @@ def run(mode, codex_linux, plan_hash=None, credentials=None):
         run_container_slot(request, plan=plan_, credentials=credentials_, work_root=work / "work",
                            artifact_root=store.root / "artifacts", operator=operator, experiment=experiment,
                            config=config, turn_seconds=TURN_SECONDS, overlay=(upstream, task.overlay, found))
-        clean = (operator.get("container_cleanup_confirmed") and operator.get("workspace_cleaned")
+        operator["agent_errors"] = [m for m in agent_errors(store.root)
+                                    if not (mode == "preflight" and m.startswith(FAKE_MODEL_WARNING))]
+        clean = (not operator["agent_errors"] and operator.get("container_cleanup_confirmed") and operator.get("workspace_cleaned")
                  and not operator.get("credential_leak") and operator.get("artifact_status") == "complete")
         if mode == "preflight":
             ok = clean and operator["launch_attempts"] == 1 and operator.get("stop_reason") == "COMPLETED"
