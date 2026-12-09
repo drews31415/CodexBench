@@ -1,0 +1,35 @@
+{
+  "candidate_id": "SWELIVE-P03",
+  "upstream_id": "sphinx-doc__sphinx-11888",
+  "author_model": "claude-opus-5-5",
+  "instructions_sha256": "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a9050200249",
+  "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+  "base_commit": "882a174e48a4dfd22d4fab4b2e3b74f091b3f98e",
+  "image_digest": "starryzhang/sweb.eval.x86_64.sphinx-doc_1776_sphinx-11888@sha256:419384af58617acd68304fb9d48af0fedb319a70d389dc7548f571ec7adadd17",
+  "source": "ISSUE_REPRO",
+  "public_test": {
+    "repo_path": "tests/test_aah_public_repro.py",
+    "sha256": "0b77a638ff352ffab35897734d05c655a0b003d967126e626346bd92874abb41",
+    "selector": "tests/test_aah_public_repro.py"
+  },
+  "regression": {
+    "selectors": [
+      "tests/test_build_html.py::test_html_parallel"
+    ],
+    "trusted_paths": [
+      "tests/test_build_html.py",
+      "tests/test_aah_public_repro.py"
+    ],
+    "dropped": []
+  },
+  "self_check": {
+    "base_fails": true,
+    "gold_passes": true,
+    "repeat_runs": 3,
+    "repeat_consistent": true,
+    "regression_base_pass": true,
+    "regression_gold_pass": true,
+    "max_seconds": 2
+  },
+  "status": "PASS"
+}

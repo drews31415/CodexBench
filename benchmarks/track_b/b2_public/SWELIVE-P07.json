@@ -1,0 +1,35 @@
+{
+  "candidate_id": "SWELIVE-P07",
+  "upstream_id": "conan-io__conan-15377",
+  "author_model": "claude-opus-5-5",
+  "instructions_sha256": "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a9050200249",
+  "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+  "base_commit": "c361744fa45be644670a8bf476d2bafccafe7f16",
+  "image_digest": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15377@sha256:a771a2f6bd3a72d9fbb0f89721694bc8cd773418cad9b7ac7f33e3c02e7ffbf5",
+  "source": "F2P_PROMOTED",
+  "public_test": {
+    "repo_path": "conans/test/functional/tools/scm/test_aah_public_repro.py",
+    "sha256": "27b5883b06dd0cf409575ded4d0e2d56a59fa67c32fddbb4c031eeaedca767ef",
+    "selector": "conans/test/functional/tools/scm/test_aah_public_repro.py"
+  },
+  "regression": {
+    "selectors": [
+      "conans/test/functional/tools/scm/test_git_get_commit.py"
+    ],
+    "trusted_paths": [
+      "conans/test/functional/tools/scm/test_git_get_commit.py",
+      "conans/test/functional/tools/scm/test_aah_public_repro.py"
+    ],
+    "dropped": []
+  },
+  "self_check": {
+    "base_fails": true,
+    "gold_passes": true,
+    "repeat_runs": 3,
+    "repeat_consistent": true,
+    "regression_base_pass": true,
+    "regression_gold_pass": true,
+    "max_seconds": 2
+  },
+  "status": "PASS"
+}

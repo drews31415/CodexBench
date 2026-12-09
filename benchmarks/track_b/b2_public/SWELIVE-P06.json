@@ -1,0 +1,37 @@
+{
+  "candidate_id": "SWELIVE-P06",
+  "upstream_id": "reata__sqllineage-557",
+  "author_model": "claude-opus-5-5",
+  "instructions_sha256": "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a9050200249",
+  "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+  "base_commit": "942fcf4e5578da3f3ce22501b17fbceb5ea9c350",
+  "image_digest": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-557@sha256:5629db4188b68d60819bfad678e4885e89232ef3ef9ecf95e5985ceca157e2ed",
+  "source": "ISSUE_REPRO",
+  "public_test": {
+    "repo_path": "tests/sql/column/test_aah_public_repro.py",
+    "sha256": "ab285d95cfdff669e356101a60706bbe54e11b43cbe5e623f29fff350ed8a88f",
+    "selector": "tests/sql/column/test_aah_public_repro.py"
+  },
+  "regression": {
+    "selectors": [
+      "tests/sql/table/test_insert.py",
+      "tests/sql/table/test_update.py"
+    ],
+    "trusted_paths": [
+      "tests/sql/table/test_insert.py",
+      "tests/sql/table/test_update.py",
+      "tests/sql/column/test_aah_public_repro.py"
+    ],
+    "dropped": []
+  },
+  "self_check": {
+    "base_fails": true,
+    "gold_passes": true,
+    "repeat_runs": 3,
+    "repeat_consistent": true,
+    "regression_base_pass": true,
+    "regression_gold_pass": true,
+    "max_seconds": 2
+  },
+  "status": "PASS"
+}

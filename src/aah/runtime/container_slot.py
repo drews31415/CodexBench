@@ -117,7 +117,7 @@ def sync(run, root, base, previous):
 
 
 def run_container_slot(request, *, plan, credentials, work_root, artifact_root, operator, experiment, config,
-                       turn_seconds, cleanup_seconds=15.0):
+                       turn_seconds, cleanup_seconds=15.0, overlay=None):
     """Prepare one track B slot and hand ``experiment`` the track A contract."""
     base_commit = request.repository.initial_commit
     manager_quiet = True
@@ -125,7 +125,7 @@ def run_container_slot(request, *, plan, credentials, work_root, artifact_root, 
                                quiescence_check=lambda _: manager_quiet)
     handle = manager.prepare(request)
     base = read_base(request.repository.source_path, base_commit)
-    container = ContainerRun(plan, credentials=tuple(credentials), cleanup_seconds=cleanup_seconds)
+    container = ContainerRun(plan, credentials=tuple(credentials), cleanup_seconds=cleanup_seconds, overlay=overlay)
     synced = frozenset()
     operator.setdefault("launch_attempts", 0)
     operator["track"] = "B"

@@ -1,0 +1,35 @@
+{
+  "candidate_id": "SWELIVE-P09",
+  "upstream_id": "conan-io__conan-15504",
+  "author_model": "claude-opus-5-5",
+  "instructions_sha256": "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a9050200249",
+  "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+  "base_commit": "c361744fa45be644670a8bf476d2bafccafe7f16",
+  "image_digest": "starryzhang/sweb.eval.x86_64.conan-io_1776_conan-15504@sha256:ba43ef6e34c894c47ebd3889f146fdba096cce72a0652b56b35649aecda2f0c5",
+  "source": "F2P_PROMOTED",
+  "public_test": {
+    "repo_path": "conans/test/integration/command/test_aah_public_repro.py",
+    "sha256": "121051b54d71c313ce89870d1daefebf01122fa5b8c75ccf2b2c48fb653d36f7",
+    "selector": "conans/test/integration/command/test_aah_public_repro.py"
+  },
+  "regression": {
+    "selectors": [
+      "conans/test/integration/command/export_pkg_test.py"
+    ],
+    "trusted_paths": [
+      "conans/test/integration/command/export_pkg_test.py",
+      "conans/test/integration/command/test_aah_public_repro.py"
+    ],
+    "dropped": []
+  },
+  "self_check": {
+    "base_fails": true,
+    "gold_passes": true,
+    "repeat_runs": 3,
+    "repeat_consistent": true,
+    "regression_base_pass": true,
+    "regression_gold_pass": true,
+    "max_seconds": 2
+  },
+  "status": "PASS"
+}

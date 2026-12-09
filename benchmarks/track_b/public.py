@@ -1,0 +1,67 @@
+"""Track B public inputs (DL-044 B2): the curator's public records, bound to the candidate registry.
+
+``b2_public/`` holds only what the curator's instructions allow to leave the kit: one public
+reproduction test per task and its record. Every record is checked against the registry (base
+commit, image digest, dataset revision), its own file hash and the instructions hash before use.
+"""
+
+from dataclasses import dataclass
+import hashlib
+import json
+from pathlib import Path
+
+from aah.domain import ContractError
+from aah.runtime.container_checks import PytestCheck
+
+ROOT = Path(__file__).resolve().parents[2]
+PUBLIC = Path(__file__).with_name("b2_public")
+REGISTRY = ROOT / "configs/followup/swe-bench-live-candidates.json"
+INSTRUCTIONS = ROOT / "docs/project/TRACKB_B2_CURATOR_INSTRUCTIONS.md"
+INSTRUCTIONS_SHA256 = "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a9050200249"
+DATASET_REVISION = "babb27e45e072219195db7a744bbf0d3c1a36e56"
+REPRO_TIMEOUT_MS = 120_000
+REGRESSION_TIMEOUT_MS = 600_000
+
+
+@dataclass(frozen=True)
+class PublicTask:
+    candidate_id: str
+    upstream_id: str
+    image: str
+    upstream_base: str
+    source: str  # ISSUE_REPRO or F2P_PROMOTED
+    overlay: dict  # {repo path: bytes}
+    checks: tuple  # PytestCheck: repro (P-FUNC), regression (P-REG)
+    record_sha256: str
+
+
+def registry():
+    return {c["candidate_id"]: c for c in json.loads(REGISTRY.read_text(encoding="utf-8"))["candidates"]}
+
+
+def load(candidate_id):
+    record_bytes = (PUBLIC / f"{candidate_id}.json").read_bytes()
+    record = json.loads(record_bytes)
+    entry = registry()[candidate_id]
+    test = (PUBLIC / candidate_id / Path(record["public_test"]["repo_path"]).name).read_bytes()
+    checks = record["self_check"]
+    if (record["candidate_id"] != candidate_id or record["status"] != "PASS"
+            or record["source"] not in ("ISSUE_REPRO", "F2P_PROMOTED")
+            or record["base_commit"] != entry["base_commit"] or record["image_digest"] != entry["image_digest"]
+            or record["dataset_revision"] != DATASET_REVISION or record["instructions_sha256"] != INSTRUCTIONS_SHA256
+            or record["public_test"]["sha256"] != hashlib.sha256(test).hexdigest()
+            or record["public_test"]["selector"] != record["public_test"]["repo_path"]
+            or not all(checks[k] for k in ("base_fails", "gold_passes", "repeat_consistent",
+                                           "regression_base_pass", "regression_gold_pass"))
+            or not record["regression"]["selectors"]):
+        raise ContractError(f"{candidate_id}: the public record does not match the registry or its files")
+    path = record["public_test"]["repo_path"]
+    repro = PytestCheck(f"{candidate_id}-repro", "P-FUNC", (path,), (path,), REPRO_TIMEOUT_MS)
+    regression = PytestCheck(f"{candidate_id}-regression", "P-REG", tuple(record["regression"]["selectors"]),
+                             tuple(record["regression"]["trusted_paths"]), REGRESSION_TIMEOUT_MS)
+    return PublicTask(candidate_id, record["upstream_id"], entry["image_digest"], entry["base_commit"],
+                      record["source"], {path: test}, (repro, regression), hashlib.sha256(record_bytes).hexdigest())
+
+
+def candidate_ids():
+    return sorted(p.stem for p in PUBLIC.glob("SWELIVE-*.json"))

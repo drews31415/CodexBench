@@ -1364,6 +1364,8 @@
 
 **B2 큐레이터 지침 (2026-12-09).** `docs/project/TRACKB_B2_CURATOR_INSTRUCTIONS.md`. 과제마다 이슈 본문만으로 공개 재현 테스트 1개를 쓰고(설계 해시를 남긴 뒤에 정답을 연다), 기준 커밋 실패·정답 패치 통과·3회 반복 일치를 확인한다. 재현이 불가능하면 F2P 1개만 공개로 돌린다(`F2P_PROMOTED`). 회귀 검사는 레지스트리의 기존 공개 선택자에서만 고른다(정답 위치를 보고 새로 고르지 않는다). 개발 세션에는 `public/`(공개 테스트 파일과 기록 JSON)만 넘어온다. 넘어온 뒤 할 일(개발 세션): 공개 테스트 파일을 기준 커밋 위에 얹은 "공개 기준 커밋"을 과제 이미지와 호스트 원천에 같이 만들고, `container_checks`의 검사 정의(P-FUNC 재현, P-REG 회귀)로 등록한다.
 
+**B2 공개 검사 연결 (2026-12-09).** 큐레이터(claude-opus-5-5, 별도 세션)가 P01–P09 9건 모두 PASS로 넘겼다(ISSUE_REPRO 5: P01·P02·P03·P05·P06, F2P_PROMOTED 4: P04·P07·P08·P09). 개발 세션은 `public/`만 받았고 `private/`는 열지 않았다. 사본은 `benchmarks/track_b/b2_public/`(바이트 일치 확인). `benchmarks/track_b/public.py`가 기록마다 레지스트리(기준 커밋·이미지 digest)·데이터셋 리비전·지침 해시(`e51c77d3…`)·테스트 파일 해시·자체 확인 항목을 대조한 뒤 검사 2개(`<id>-repro` P-FUNC, `<id>-regression` P-REG)를 만든다. `src/aah/runtime/container_overlay.py`는 공개 테스트를 기준 커밋 위 커밋 1개로 얹는다. 신원·날짜·메시지를 고정하고 `hash-object --no-filters`를 써서 호스트 원천과 과제 컨테이너에서 같은 커밋 ID가 나온다. 기존 파일 덮어쓰기와 경로 탈출은 거절한다. `ContainerRun(overlay=…)`/`run_container_slot(overlay=…)`가 실행 전 컨테이너에 적용하고, `container_checks(image_base=…)`는 스냅숏을 이미지의 원래 기준에 대해 스테이징하되 신뢰 테스트 변경은 공개 기준에 대해 판단한다. P02의 공개 테스트는 새 하위 폴더(`lib/matplotlib/tests/aah_public/`)에 있고(큐레이터 보고: 기존 폴더에 직접 두면 import 불가) 덮어쓰기 쪽 도구가 폴더를 만든다. P04 회귀 선택자 2개는 정답 적용 시 실패해 큐레이터가 제외했다(이름은 비공개, 공개 기록에는 개수만). 검증(Docker, P01): 호스트·컨테이너 공개 기준 커밋 일치, 재현 검사 FAIL(2건 실패), 회귀 검사 PASS(14건). P02–P09의 Docker 확인은 해당 이미지를 받은 뒤 한다.
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1607,6 +1609,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 공개 검사 연결 | 트랙 B | 스냅샷을 새 네트워크 없는 컨테이너에서 pytest로 검사(JUnit). P01에서 통과·실패·공개 테스트 변경 거부·삭제 적용 확인. 트랙 B용 정책 버전(parser) 필요 | 개발 세션 | `container_checks.py`, `test_track_b_checks.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | `aah-policy-v6` 발급 | 트랙 B | v5와 parser(`swe-live-pytest-junit-v1`)·식별자·결정 ID만 다름(`2af2105c…`). pytest 검사기에 traceback frame 추가(트랙 A 규칙) | 사용자 승인 / 개발 세션 | `aah-policy-v6.json`, `test_policy_v6.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B2 큐레이터 지침 | 트랙 B | 이슈 본문 기반 공개 재현 테스트 작성 지침(설계 후 정답 확인, F2P 대체 경로, 공개/비공개 경계) | 개발 세션 | `TRACKB_B2_CURATOR_INSTRUCTIONS.md` | 해당 없음 |
+| 2026-12-09 | DL-044 | B2 공개 검사 연결 | 트랙 B | 큐레이터 공개 기록 9건 검증·공개 기준 커밋(호스트=컨테이너)·재현/회귀 검사 등록, P01 Docker 확인 | 개발 세션 | `container_overlay.py`, `benchmarks/track_b/public.py`, `test_track_b_public.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

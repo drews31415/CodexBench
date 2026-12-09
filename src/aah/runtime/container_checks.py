@@ -102,12 +102,18 @@ def _cases(xml_bytes, check_id="", snapshot_file=lambda path: None):
     return tuple(unique.values())
 
 
-def _stage(artifact_root, snapshot, base):
-    """Tar of changed files under files/ plus the deleted list; returns (bytes, changed, deleted)."""
+def _changes(artifact_root, snapshot, base):
+    """``(present entries, changed paths, deleted paths)`` of the snapshot relative to ``base``."""
     manifest = read_manifest(artifact_root, snapshot)
     present = {e["path"]: e for e in manifest["files"] if e["state"] == "present"}
     changed = sorted(p for p, e in present.items() if p not in base or base[p].digest != e["sha256"])
     deleted = sorted(p for p in base if p not in present)
+    return present, changed, deleted
+
+
+def _stage(artifact_root, snapshot, base):
+    """Tar of the files changed relative to ``base`` under files/, plus the deleted list."""
+    present, changed, deleted = _changes(artifact_root, snapshot, base)
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
         listing = b"".join(p.encode("utf-8") + b"\0" for p in deleted)
@@ -120,11 +126,16 @@ def _stage(artifact_root, snapshot, base):
             info.size = len(data)
             info.mode = 0o755 if present[path]["mode"] == "100755" else 0o644
             archive.addfile(info, io.BytesIO(data))
-    return buffer.getvalue(), changed, deleted
+    return buffer.getvalue()
 
 
-def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_source=None):
-    """Build the check callable and its evidence for ``checks`` (``PytestCheck``) on ``task_image``."""
+def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_source=None, image_base=None):
+    """Build the check callable and its evidence for ``checks`` (``PytestCheck``) on ``task_image``.
+
+    ``base`` is the run's base (with B2 public test files, the public base commit); trusted test
+    files are compared against it. ``image_base`` is what the image's /testbed holds (the upstream
+    commit); the snapshot is staged against it. It defaults to ``base``."""
+    image_base = base if image_base is None else image_base
     if not PINNED.fullmatch(task_image):
         raise ContractError("task image must be pinned by digest")
     if not re.fullmatch(r"[0-9a-f]{40}", base_commit):
@@ -163,12 +174,13 @@ def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_s
                 raise ContractError("public check snapshot does not belong to this track B task")
             name = f"aah-check-{uuid4().hex[:12]}"
             try:
-                staged, changed, deleted = _stage(artifact_root, bound, base)
+                _, changed, deleted = _changes(artifact_root, bound, base)
                 if set(item.trusted_paths) & (set(changed) | set(deleted)):
                     return result(CheckStatus.NOT_RUN, warning="PUBLIC_TEST_CHANGED")
                 remaining = stop_at - monotonic()
                 if remaining <= 0:
                     return result(CheckStatus.NOT_RUN, warning="DEADLINE_EXHAUSTED")
+                staged = _stage(artifact_root, bound, image_base)
                 argv = ["docker", "run", "-i", "--rm", "--name", name, "--network", "none", *HARDENING,
                         "--entrypoint", "sh", task_image, "-c", SCRIPT, "aah-check", *spec.argv]
                 try:

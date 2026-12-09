@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 import time
 
+from .container_overlay import container_overlay
 from .container_exec import CODEX, WORKDIR, ContainerPlan
 from .windows_job import JobResult
 
@@ -97,6 +98,8 @@ class ContainerRun:
     cleanup_seconds: float = 15.0
     output_limit: int = 4 * 1024 * 1024
     base_commit: str | None = None
+    # (upstream base commit, {path: bytes}): public test files committed on top before the run (B2).
+    overlay: tuple | None = None
     credential_leak: bool = False
     dispatches: list = field(default_factory=list)
     _home: Path | None = None
@@ -131,6 +134,8 @@ class ContainerRun:
                 self._docker(*argv[1:])
             self._docker(*self.plan.executor_argv()[1:])
             self._wait_listening()
+            if self.overlay is not None:
+                container_overlay(self.plan.executor_name, self.overlay[0], self.overlay[1], self.plan.workdir)
             head = self._exec("git", *GIT_SAFE, "-C", self.plan.workdir, "rev-parse", "HEAD").strip()
             dirty = self._exec("git", *GIT_SAFE, "-C", self.plan.workdir, "status", "--porcelain")
             if not re.fullmatch(r"[0-9a-f]{40}", head) or dirty.strip():

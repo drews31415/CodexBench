@@ -1,0 +1,41 @@
+{
+  "candidate_id": "SWELIVE-P04",
+  "upstream_id": "geopandas__geopandas-3132",
+  "author_model": "claude-opus-5-5",
+  "instructions_sha256": "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a9050200249",
+  "dataset_revision": "babb27e45e072219195db7a744bbf0d3c1a36e56",
+  "base_commit": "fed9e57a0033dee6c18ce9da40dcd49e1211f876",
+  "image_digest": "starryzhang/sweb.eval.x86_64.geopandas_1776_geopandas-3132@sha256:ecdd13c67939f481494313c9361a5f4d9f8d49ae67f44d05d85beb26ffd7a007",
+  "source": "F2P_PROMOTED",
+  "public_test": {
+    "repo_path": "geopandas/tests/test_aah_public_repro.py",
+    "sha256": "714b3a6f7b03b3f31be21222f205725befb31a9a2f97584419b6fc3ae4a4ae81",
+    "selector": "geopandas/tests/test_aah_public_repro.py"
+  },
+  "regression": {
+    "selectors": [
+      "geopandas/tests/test_geodataframe.py::TestDataFrame::test_to_json"
+    ],
+    "trusted_paths": [
+      "geopandas/tests/test_geodataframe.py",
+      "geopandas/tests/test_aah_public_repro.py"
+    ],
+    "dropped": [
+      {
+        "count": 2,
+        "reason": "fails with gold patch applied alone",
+        "detail": "names in private/<task>/notes.md"
+      }
+    ]
+  },
+  "self_check": {
+    "base_fails": true,
+    "gold_passes": true,
+    "repeat_runs": 3,
+    "repeat_consistent": true,
+    "regression_base_pass": true,
+    "regression_gold_pass": true,
+    "max_seconds": 3
+  },
+  "status": "PASS"
+}
