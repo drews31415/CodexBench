@@ -1284,6 +1284,13 @@
 - 클라이언트 컨테이너는 실제 실행 때 모델 API로만 나가는 네트워크가 필요하다. 인증 정보는 클라이언트 컨테이너에만 일회용으로 넣고, 과제 컨테이너에는 넣지 않는다.
 - 남은 격리 검증: 과제 컨테이너 쓰기 범위(`/testbed` 외 쓰기 허용 여부), 클라이언트 컨테이너의 네트워크 제한, 인증 정보가 로그·패치에 남지 않음, 시간 초과 시 두 컨테이너 정리, 채점 전용 자료 비노출.
 
+**B1 실행 경로 코드화와 격리 확인 (2026-12-09, 실제 모델 호출 0).**
+- 코드: `src/aah/runtime/container_exec.py`(두 컨테이너 argv 생성: 과제 컨테이너 `--network none`, 두 컨테이너 모두 `--cap-drop ALL`·`no-new-privileges`·`--pids-limit 512`, 과제 이미지는 digest 고정 필수, 클라이언트의 host 네트워크 금지), `src/aah/runtime/container_bridge/`(unix socket 양쪽 스크립트, 표준 라이브러리만), 테스트 fixture `tests/fixtures/runtime/fake_responses.py`·`container_client_probe.py`.
+- 테스트 `tests/isolation/test_track_b_container.py`: argv 검사 4개는 항상 실행. Docker 종단 검사 1개는 `AAH_TRACK_B_DOCKER=1`·`AAH_CODEX_LINUX_BIN`이 있을 때만 실행. P01 이미지로 실행해 통과(5 passed).
+- 과제 컨테이너 안에서 관측(가짜 모델이 보낸 명령): 작업 폴더 `/testbed`, `/testbed` 쓰기 가능, 외부 네트워크 차단, 인증 관련 환경 변수 0개, `/root/.codex` 비어 있음, 유효 capability 0. 시험 후 컨테이너·볼륨이 남지 않음.
+- **확인된 한계:** 과제 컨테이너는 이미지 기본값대로 root로 실행되고 `/etc` 쓰기가 가능하다(컨테이너 내부 한정, 호스트 영향 없음). 에이전트가 `/testbed` 밖 환경을 바꿀 수 있으므로, 최종 패치는 `/testbed`의 git diff로만 추출하고 채점은 새 컨테이너에서 한다. 비root 실행은 SWE-bench-Live 이미지의 설치 경로 소유권 때문에 별도 확인이 필요하다.
+- **아직 남은 것:** 실제 실행 때 클라이언트 컨테이너를 모델 API로만 나가게 제한하는 방법, 일회용 인증 정보 전달과 로그 미노출 확인, 시간 초과 시 두 컨테이너 정리(실행기 통합 때), `web_search`·`multi_agent_v1` 도구 처리 결정.
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1519,6 +1526,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 probe 기록 | 트랙 B | network-none 컨테이너에서 `exec-server` stdio RPC로 명령 실행·네트워크 차단 확인. 호스트 연결은 미확인 | 개발 세션 | Linux tarball `cbc00a26…`, P01 digest `9880bee3…` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 중계 기록 | 트랙 B | loopback ws↔stdio 중계 구현, 호스트 클라이언트 연결 확인, Windows 경로 불일치(`C:	estbed`) 발견 | 개발 세션 | `exec_relay.py`, 테스트 5개 | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 가짜 모델 종단 시험 기록 | 트랙 B | Windows 클라이언트 불가, Linux 클라이언트 컨테이너 + 네트워크 없는 과제 컨테이너(unix socket) 동작. Codex 샌드박스는 bubblewrap 부재로 끔 | 개발 세션 | 해당 없음 | 해당 없음 |
+| 2026-12-09 | DL-044 | B1 실행 경로 코드화 | 트랙 B | `container_exec.py`·bridge·fixture·격리 테스트(5 passed). 과제 컨테이너 root·`/etc` 쓰기 가능 확인, 패치는 `/testbed` diff로만 추출 | 개발 세션 | `test_track_b_container.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 
