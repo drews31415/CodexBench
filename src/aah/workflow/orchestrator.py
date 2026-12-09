@@ -73,7 +73,12 @@ def run_prepared_a(request: RunRequest, *, runtime: RuntimeAdapter, config: Runt
 
 
 def run_prepared_experiment(request, *, runtime, config, manager, handle, store, limits, check, supplement_cap,
-                            baseline_checks, capture_checkpoint=False, policy_version=POLICY_V1, allowed_paths=()):
+                            baseline_checks, capture_checkpoint=False, policy_version=POLICY_V1, allowed_paths=(),
+                            branch: BranchRef | None = None):
+    """``branch``: ``handle`` was prepared from the checkpoint's frozen bundle (``checkpoints.stage``);
+    the workflow still verifies the pinned source and restores the common public evidence."""
+    if branch and (baseline_checks or capture_checkpoint or request.policies.condition == Condition.A):
+        raise ContractError("checkpoint branches require a B–E experiment without a new baseline")
     if (not request.experiment_id or request.policies != resolve_condition(request.policies.condition)
             or request.run_id != handle.run_id or store.run_id != request.run_id
             or manager.artifact_root != store.root / "artifacts" or type(supplement_cap) is not int or supplement_cap < 0):
@@ -83,7 +88,8 @@ def run_prepared_experiment(request, *, runtime, config, manager, handle, store,
     disjoint(manager.work_root, store.root)
     disjoint(manager.public_root, store.root)
     workflow = _Run(request, runtime, config, store, Budget(limits), check, supplement_cap, lambda: False,
-                    capture_checkpoint=capture_checkpoint, policy_version=policy_version, allowed_paths=allowed_paths)
+                    capture_checkpoint=capture_checkpoint, branch=branch, policy_version=policy_version,
+                    allowed_paths=allowed_paths)
     workflow.manager, workflow.handle = manager, handle
     return workflow.execute(baseline_checks)
 
@@ -150,20 +156,22 @@ class _Run:
 
     def _prepare(self, baseline: bool) -> None:
         self.caps = self.runtime.probe_capabilities(self.config)
-        if self.handle is None:
+        prepared = self.handle is not None
+        if not prepared:
             self.manager = WorkspaceManager(
                 *self.workspace_roots, self.store.root / "artifacts",
                 quiescence_check=lambda workspace: workspace == self.handle and self.quiet,
             )
-            patch = None
-            if self.branch:
-                self.machine.transition(Phase.RESTORE_VERIFY, "VERIFY_PINNED_SOURCE")
-                source = self.store.root.parent / self.branch.source_run_id
-                self.restored = checkpoints.load_reference(source, self.branch)
-                if asdict(self.budget.limits) != asdict(self.restored.remaining_limits):
-                    raise ContractError("checkpoint remaining budget mismatch")
-                self.common_history = checkpoints.restore(self, source, self.restored)
-                patch = self.restored.workspace_bundle
+        patch = None
+        if self.branch:
+            self.machine.transition(Phase.RESTORE_VERIFY, "VERIFY_PINNED_SOURCE")
+            source = self.store.root.parent / self.branch.source_run_id
+            self.restored = checkpoints.load_reference(source, self.branch)
+            if asdict(self.budget.limits) != asdict(self.restored.remaining_limits):
+                raise ContractError("checkpoint remaining budget mismatch")
+            self.common_history = checkpoints.restore(self, source, self.restored)
+            patch = self.restored.workspace_bundle
+        if not prepared:
             self.handle = self.manager.prepare(self.request, checkpoint_patch=patch)
         with self.store.measure("SNAPSHOT", self.budget.clock):
             self.snapshot = self.manager.snapshot(self.handle)

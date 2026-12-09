@@ -99,6 +99,7 @@
 | DL-038 | 평가 | X0-c: 미확정 판정 5건의 원인 분류와 X1 이후 독립 판정 경로(Docker 큐레이터 키트 기본, VM 경로는 v4 수리 후에만). 수용 시험은 일괄 판정 2회로 대신함 | APPROVED | CE/RH |
 | DL-039 | 실험 | X1 난도 보정 실행 승인(`aah-x1-calibration-v1`, A·B, 최대 72슬롯, 정책 `aah-policy-v3`). 선행 조건 충족 전에는 실행하지 않음 | APPROVED (실행 보류) | 공동 |
 | DL-040 | 감지 | 정책 v4: Codex CLI exec 턴이 정상 종료되면 완료 선언으로 기록하고, 그 뒤 공개 필수 검사가 실패하면 T4로 판정 | APPROVED | RH/GR |
+| DL-041 | 실험 | X2 시드 상태 복구 비교 설계(`aah-x2-seeded-recovery-v1`): 시드 12개(층 3 × 4), B·D·E × 3회, 정책 v4, 모델 없는 시드 source에서 분기 | APPROVED | 공동 |
 
 책임 역할은 기존 RH/GR/CE 정의를 따른다. 공동 결정은 세 역할의 검토가 필요하다. 실제 담당자는 TEAM_ROLES.md에서 확정한다.
 
@@ -972,6 +973,89 @@
 - 공개 통과·비공개 실패 실행(A 1, B 4)은 v4에서도 trigger가 없다.
 - 첫 새 T4 이후 실행이 어떻게 달라졌을지는 관측할 수 없고 추정하지 않는다. B의 표적 상태 비율이 2/48에서 7/48로 오른다는 것은 trigger 기준의 상한이며 복구 결과가 아니다.
 
+### DL-041 — X2 시드 상태 복구 비교 설계
+
+- Status: **APPROVED** (2026-12-09). 선행 조건이 충족될 때까지 **실행 보류**
+- Verification: PARTIAL (시드 도구 오프라인 검증만. 시드·실제 실행 없음)
+- Freeze: NOT_FROZEN
+- 제안일: 2026-12-09
+- 제안자 / 책임 역할: 개발 세션 / 공동
+- 관련 OD / 기존 DL / ID: OD-18, DL-035, DL-039, DL-040; NEXT_EXPERIMENT_PLAN X2; EXPERIMENT_DESIGN §8.3(AB2)
+- 결과 열람 여부: YES (Main·Dev·X1)
+- 변경 등급: L2 (새 실험과 모델 호출)
+
+**목적.** X1에서 자연 실패가 부족했다(표적 상태 2/48). X2는 같은 실패 상태를 인위적으로 고정해 B·D·E의 복구를 비교한다. 결과는 X3 진행 여부를 판단하는 **보조 증거**다. 자연 실패를 대표하지 않는다.
+
+**상태 (시드).**
+- 트랙 A 과제 12개에 시드 1개씩. 저장소마다 2과제, 층마다 4과제. 배정은 `configs/x2/aah-x2-seed-assignment-v1.json` (`336978f4…`, 시드 20261209, 공개 과제 ID만 사용)이고 과제마다 같은 저장소의 예비 과제가 1개 있다.
+- 층은 공개 검사 결과로 정의한다. 개발 측이 비공개 자료 없이 확인할 수 있다.
+
+| 층 | 공개 검사 조건 | 예상 trigger |
+| --- | --- | --- |
+| `REGRESSION` | 회귀 공개 검사 실패 | T3 |
+| `WRONG_SITE` | 회귀 통과, 기능 실패 사례가 기준본과 정확히 같음 | T1(지문이 같을 때) 또는 T4 |
+| `PARTIAL` (음성 대조) | 회귀 통과, 기능 실패 사례가 기준본의 비어 있지 않은 진부분집합 | T4 |
+
+- 시드 작성: 비작성자 큐레이터 새 세션, `docs/project/X2_SEED_INSTRUCTIONS.md` (`73d720d5…`). 키트는 codexbench 밖에 둔다. 큐레이터는 공개 명세·기준본·참조 구현만 보고 X1 비공개 검사는 보지 않는다.
+- 접수: `evaluation/x2_seeds.py intake --docker`. 허용 경로, 시그니처, import, 공개 결과 2회 일치, 층 일치를 확인한다. 그다음 시드를 모델 없는 checkpoint source(조건 B, 정책 v4, 시드 해시를 근거로 한 명시적 완료 선언)로 실행해 공통 감지가 고정한 trigger를 기록한다. 기록에는 상태·개수·해시만 남는다.
+- 시드를 만들 수 없는 과제(`INFEASIBLE`)는 예비 과제로 한 번 대체한다. 그래도 빈 자리는 결측으로 기록하고 다른 층으로 채우지 않는다.
+- X1 자연 실패 패치(재생 상태)는 쓰지 않는다. 자연 실패와 인위적 상태를 섞지 않기 위해서다.
+
+**조건과 규모.**
+
+| 항목 | 값 |
+| --- | --- |
+| 실험 ID | `aah-x2-seeded-recovery-v1` |
+| 조건 | B, D, E. C는 생략 |
+| 반복 | 시드마다 조건당 3회 → 12 × 3 × 3 = **108 분기** (+ 모델 없는 source 12개) |
+| 시작 상태 | 시드 checkpoint, `NEW_SESSION`, 같은 공통 이력·잔여 한도 |
+| 정책 | `aah-policy-v4` (DL-040) |
+| 모델 | `gpt-6-luna` low (X1과 같음) |
+| 예산 | 분기마다 복구 최대 2회, 턴 300초, 실행 900초 |
+| 독립 판정 | X1 큐레이터 키트(트랙 A 비공개 검사, 동결 해시 그대로) |
+| 비용 | 기존 구독 범위, 추가 결제 0원 |
+
+- **AB2는 이번 X2에서 하지 않는다.** 같은 증거 바이트에 전략 문구만 바꾸는 렌더러가 없고 OD-18(공통 전략 기준)이 미결이다. 그래서 D−B는 "그래프 증거 + 유형별 전략"의 **묶음 효과**로만 보고한다(EXPERIMENT_DESIGN §8.3).
+
+**분석 (결과를 보기 전에 고정).**
+- 주 결과: 시드 상태 단위 D−B 독립 PASS율 차이. 가족(과제) cluster bootstrap 10,000회, 95% 구간.
+- 보조: E−B, 층별 결과, 복구 1회당 토큰, 전략 전달·수행 관측률, trigger 유형(T1/T3/T4)별 결과.
+- X3 진행 기준(NEXT_EXPERIMENT_PLAN X2 그대로): D−B 점추정 ≥ +10%p, 또는 한 층 이상 ≥ +20%p이면서 `PARTIAL` 층이 −10%p보다 나쁘지 않음. 그리고 라이브 유형별 전략 전달률 ≥ 75%.
+- 미달해도 결과를 그대로 기록한다.
+
+**실행 전 선행 조건.**
+1. 시드 12자리 접수(`intake` `ready: true`, Docker 전송).
+2. 실행 도구:
+   - `run_prepared_experiment`에서 checkpoint 분기 지원
+   - 라이브 런타임의 분기 열기
+   - X2 동결·실행 스크립트(X1과 같은 형식)
+3. 분기 조건 B·D·E의 접근 검사: X1 접근 기록을 재사용할지 새로 할지 동결 때 정한다.
+4. 실행 manifest 동결과 운영자 승인.
+
+**한계.**
+- 시드는 사람이 만든 그럴듯한 오답이다. 자연 실패의 분포를 대표하지 않는다.
+- 시드 작성자와 X1 검사 작성자가 같은 모델 계열(Claude)일 수 있다. 독립성 한계로 기록한다.
+- `WRONG_SITE`의 trigger가 T1인지 T4인지는 실패 지문에 달려 있다. 층과 trigger를 함께 보고한다.
+- 12개 상태 × 3회로 표본이 작다. 효과가 불확실하면 그대로 보고한다.
+
+**Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 승인 발언("승인, 진행해")이다. 위 선행 조건은 이 승인으로 대체되지 않는다.
+
+**실행 도구 (2026-12-09, 선행 조건 2).**
+- `run_prepared_experiment(branch=...)`: 운영자가 준비한 작업 공간에서도 분기가 고정 source를 검증하고 공통 공개 증거를 복원한다. `checkpoint.stage`가 checkpoint 묶음을 작업 공간 준비 전에 복사한다.
+- `main_runner.run_slot(checkpoint=...)`: 작업 공간을 checkpoint 묶음에서 만들고, 시작 상태 게이트를 접근 기록의 초기 스냅샷 대신 checkpoint 스냅샷과 비교한다. 권한 게이트는 그대로다(X1 접근 기록은 A–E를 모두 포함).
+- `benchmarks/x2_seeded/x2_run.py`: `freeze`·`status`·`execute`. 실행은 과제마다 모델 없는 시드 source를 한 번 만들어 `sources.json`에 고정한 뒤, B·D·E 슬롯을 그 source의 분기로 실행한다. 판정은 X1 큐레이터 키트다.
+- **세션 방식:** 분기의 복구 턴은 매번 새 Codex 세션이다(`NEW_SESSION`, 공통 checkpoint 정책). X1의 B는 같은 세션을 이어 갔으므로 X1과 X2의 B를 직접 비교하지 않는다.
+- 검증: `tests/integration/test_x2_branches.py` 6개 통과(모델 없는 시드 source → 준비된 작업 공간에서 B·D·E 분기가 같은 상태·같은 trigger에서 시작, 분기 런타임은 새 세션 복구 턴만 허용, 동결 초안의 미충족 항목).
+
+**시드 접수와 동결 (2026-12-09).**
+- 큐레이터(`claude-opus-5-5`, 새 세션)가 12개 과제 모두 `SEEDED`로 작성했다.
+- 1차 공식 접수: 12개 모두 `INSTRUCTIONS_HASH`로 거절(기록에 지침 해시 앞 18자만 적음). 기록은 `results/x2/x2-seed-intake-round1-truncated-hash.json`으로 보존했다. 큐레이터가 같은 세션에서 해시 필드만 전체 값으로 고쳤고, 시드 파일은 바뀌지 않았다(접수가 시드 해시를 다시 확인).
+- 2차 공식 접수(Docker): 12/12 `ACCEPTED`, 층마다 4개. 고정된 trigger는 REGRESSION 4개 T3, WRONG_SITE 4개 T1, PARTIAL 4개 T4. `results/x2/x2-seed-intake.json` (`168730d0…`).
+- 동결: `configs/x2/aah-x2-seeded-recovery-v1-freeze.json` (`00564f84…`), 12과제·108슬롯(B·D·E 각 36), 최대 216턴, 추가 결제 0원. 재생성 결과가 바이트 단위로 같다.
+- 실행 승인: 운영자가 대화에서 "승인"이라고 답했다. 승인 파일 `configs/x2/aah-x2-seeded-recovery-v1-approval.json`이 동결 해시에 묶여 있다. 선행 조건 1–4 충족.
+
+**도구 검증 (2026-12-09, 모델 호출 없음).** `tests/unit/test_x2_seeds.py` 7개 통과. 개발 측 부분 수정 변형을 fixture로만 써서 세 층이 각각 접수되고 예상 trigger(T3, T1, T4)가 고정되는 것을 확인했다. 실제 시드가 아니다.
+
 ## 9. 기존 아키텍처 결정 추적 (AD01–AD10)
 
 | 기존 ID | 본 문서 ID | 의미 |
@@ -1191,6 +1275,9 @@ flowchart TD
 | 2026-12-08 | DL-038 | PROPOSED → APPROVED | X0-c | 판정 경로 확정, 수용 시험을 일괄 판정 2회로 대신 | 개발 세션 / 운영자(RH·GR·CE 겸임) | 대화 승인 발언 | Dev YES |
 | 2026-12-08 | DL-040 | 신규 → PROPOSED | T4 관측, `aah-policy-v4` | X1 B 무발화 공개 실패 5/48 | 개발 세션 / 미승인 | `results/x1/x1-analysis.json` | Main·Dev·X1 YES |
 | 2026-12-08 | DL-040 | PROPOSED → APPROVED (검증 PARTIAL) | `aah-policy-v4` | 운영자 승인, 구현·오프라인 재생 | 개발 세션 / 운영자(RH·GR·CE 겸임) | `aah-policy-v4.json` `b223be6e…`, 444 passed·5 skipped, `x1-t4-replay.json` `a7e14620…` | Main·Dev·X1 YES |
+| 2026-12-09 | DL-041 | 신규 → PROPOSED | X2 | 시드 상태 복구 비교 설계, 시드 도구 | 개발 세션 / 미승인 | 배정 `336978f4…`, 지침 `73d720d5…`, 7 passed | Main·Dev·X1 YES |
+| 2026-12-09 | DL-041 | PROPOSED → APPROVED (실행 보류) | X2 | 운영자 승인, 선행 조건 미충족 | 개발 세션 / 운영자(RH·GR·CE 겸임) | 대화 승인 발언 | Main·Dev·X1 YES |
+| 2026-12-09 | DL-041 | APPROVED (실행 보류 해제) | X2 | 시드 접수 12/12, 동결, 실행 승인 | 개발 세션 / 운영자(RH·GR·CE 겸임) | 접수 `168730d0…`, 동결 `00564f84…`, 대화 승인 발언 | Main·Dev·X1 YES |
 
 ### 13.2. 결정과 학습·협업 연결
 

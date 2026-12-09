@@ -1,0 +1,20 @@
+{
+  "approved_at": "2026-12-09",
+  "approved_freeze_sha256": "00564f843f2a7363e563d78bb1219fb7e6016577c51687bb1b3132e94ad2445c",
+  "evidence": "development session chat: '승인' after the freeze draft was presented",
+  "experiment_id": "aah-x2-seeded-recovery-v1",
+  "joint_approval": {
+    "CE": "operator",
+    "GR": "operator",
+    "RH": "operator"
+  },
+  "kind": "X2_EXECUTION_APPROVAL",
+  "max_extra_payment_krw": 0,
+  "max_slots": 108,
+  "max_total_turns": 216,
+  "notes": [
+    "Seed sources make no model call; every branch recovery turn is a fresh Codex session (NEW_SESSION).",
+    "AB2 and C are not run (DL-041); D-B is reported as a bundled effect."
+  ],
+  "schema_version": "1.0"
+}

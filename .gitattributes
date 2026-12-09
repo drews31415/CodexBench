@@ -28,3 +28,5 @@ docs/project/X1_*.md -text
 evaluation/amd02_gate.py -text
 evaluation/x1_gate.py -text
 evaluation/x1_curator.py -text
+docs/project/X2_*.md -text
+evaluation/x2_seeds.py -text

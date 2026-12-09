@@ -26,6 +26,7 @@ from uuid import uuid4
 
 from aah.domain import (Condition, ContractError, FixedRequirements, RepositoryRef, RunRequest,
                         canonical_json_bytes, resolve_condition, sha256_bytes)
+from aah.workflow import checkpoint as checkpoints
 from aah.workspace import WorkspaceManager, export_revision
 from aah.workspace.patch import store_bytes
 from aah.workspace.snapshot import checked_path, read_regular
@@ -95,19 +96,30 @@ def bind_permissions(record: dict, request: RunRequest, workspace: Path, credent
 
 
 def run_slot(request: RunRequest, *, record: dict, work_root: Path, artifact_root: Path, operator: dict,
-             experiment, inherit_console: bool = False, turn_seconds: float = live_dev01.TURN_SECONDS) -> None:
-    """Prepare one Main slot and hand ``experiment`` a dispatch bound to the verified settings."""
+             experiment, inherit_console: bool = False, turn_seconds: float = live_dev01.TURN_SECONDS,
+             checkpoint=None) -> None:
+    """Prepare one Main slot and hand ``experiment`` a dispatch bound to the verified settings.
+
+    ``checkpoint`` = ``(source_dir, CheckpointRecord)`` prepares the workspace from the checkpoint's
+    frozen bundle (an X2 branch); the start-state gate then compares with the checkpoint snapshot
+    instead of the access record's initial snapshot."""
     if request.task_id != record["task_id"] or request.mode != "research":
         raise ContractError("the Main runner needs a research slot bound to its task's access record")
     exe, env, credential_root, python = access_check.operator_environment()
     base = request.repository.source_path
     quiet = True
     manager = WorkspaceManager(base, work_root, artifact_root, quiescence_check=lambda _: quiet)
-    handle = manager.prepare(request)
+    if checkpoint is not None:
+        source_dir, restored = checkpoint
+        checkpoints.stage(source_dir, restored, artifact_root)
+        handle = manager.prepare(request, checkpoint_patch=restored.workspace_bundle)
+    else:
+        handle = manager.prepare(request)
     try:
         snapshot_id = manager.snapshot(handle).snapshot_id
         operator["initial_snapshot_id"] = snapshot_id
-        logged = record["conditions"][request.policies.condition.value].get("initial_snapshot_id")
+        logged = (checkpoint[1].snapshot.snapshot_id if checkpoint is not None
+                  else record["conditions"][request.policies.condition.value].get("initial_snapshot_id"))
         operator["snapshot_gate"] = {"expected": logged, "observed": snapshot_id,
                                      "status": "MATCH" if logged == snapshot_id else
                                      "MISSING" if not isinstance(logged, str) else "MISMATCH"}

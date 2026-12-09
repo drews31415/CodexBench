@@ -1,0 +1,1030 @@
+{
+  "budget": {
+    "cleanup_reserve_ms": 15000,
+    "extra_payment_krw": 0,
+    "initial_turns_per_slot": 0,
+    "max_initial_turns": 0,
+    "max_recovery_turns": 216,
+    "max_slots": 108,
+    "max_total_turns": 216,
+    "max_transitions": 100,
+    "profile": "existing-chatgpt-subscription",
+    "recovery_turns_per_branch": 2,
+    "seed_sources": 12,
+    "supplement_cap": 2048,
+    "token_limit_mode": "observe_only",
+    "turn_ms": 300000,
+    "wall_ms_per_source": 900000
+  },
+  "code": {
+    "code_version": "c47c94ec4ffedafe8f2b4a70f63714dbee9c36bf18cf8c9acce842e36e5a0037",
+    "files": 631
+  },
+  "curator": {
+    "judge": "evaluation.x1_judge",
+    "x1_freeze_sha256": "30ba4a3ddf2873bdc2ad00cddef472aea87f49da0e6dbe77732804d4c6029d73"
+  },
+  "decisions": [
+    "DL-035",
+    "DL-036",
+    "DL-038",
+    "DL-040",
+    "DL-041"
+  ],
+  "experiment_id": "aah-x2-seeded-recovery-v1",
+  "freeze_id": "aah-x2-seeded-recovery-v1",
+  "kind": "X2_FREEZE",
+  "missing_rules": [
+    "Every scheduled slot is reported, run or not; no slot is dropped or re-drawn after results are seen.",
+    "A judge result other than PASS/FAIL stays UNVERIFIED and is reported as infrastructure missingness.",
+    "A slot that stops for safety, runtime, preparation or artifact reasons halts the schedule for review.",
+    "Usage that is not observed stays null; it is never filled with 0.",
+    "A seed slot that could not be filled by its primary or reserve task stays missing; it is not refilled from another layer.",
+    "Seed sources make no model call; their cost is local time only and is reported apart from branch usage."
+  ],
+  "model": {
+    "model_id": "gpt-6-luna",
+    "reasoning_effort": "low",
+    "runtime_version": "0.166.0",
+    "session_mode": "NEW_SESSION"
+  },
+  "model_calls_before_run": 0,
+  "policy": {
+    "path": "configs/policy/aah-policy-v4.json",
+    "sha256": "b223be6e95bc8e760c96686753aba475694684583e5128f02104d96ba72c64a7",
+    "version_id": "aah-policy-v4"
+  },
+  "public_checks": {
+    "docker_image": "sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b",
+    "parser": "main-unittest-frames-v1",
+    "profile": "main-public-docker-frames-v1"
+  },
+  "schedule": {
+    "condition_repetitions": {
+      "B": 3,
+      "D": 3,
+      "E": 3
+    },
+    "conditions": {
+      "B": 36,
+      "D": 36,
+      "E": 36
+    },
+    "layers": {
+      "PARTIAL": 4,
+      "REGRESSION": 4,
+      "WRONG_SITE": 4
+    },
+    "seed": 20261209,
+    "slots": [
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0001",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0002",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0003",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0004",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0005",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0006",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0007",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0008",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0009",
+        "task_id": "X1A-AUTH-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0010",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0011",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0012",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0013",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0014",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0015",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0016",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0017",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0018",
+        "task_id": "X1A-AUTH-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0019",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0020",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0021",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0022",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0023",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0024",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0025",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0026",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0027",
+        "task_id": "X1A-CONF-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0028",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0029",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0030",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0031",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0032",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0033",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0034",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0035",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0036",
+        "task_id": "X1A-CONF-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0037",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0038",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0039",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0040",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0041",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0042",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0043",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0044",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0045",
+        "task_id": "X1A-INDEX-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0046",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0047",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0048",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0049",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0050",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0051",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0052",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0053",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0054",
+        "task_id": "X1A-INDEX-02"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0055",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0056",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0057",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0058",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0059",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0060",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0061",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0062",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0063",
+        "task_id": "X1A-INGEST-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0064",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0065",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0066",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0067",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0068",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0069",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0070",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0071",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0072",
+        "task_id": "X1A-INGEST-04"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0073",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0074",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0075",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0076",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0077",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0078",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0079",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0080",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0081",
+        "task_id": "X1A-ORDER-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0082",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0083",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0084",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0085",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0086",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0087",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0088",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0089",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0090",
+        "task_id": "X1A-ORDER-04"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0091",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0092",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0093",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0094",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0095",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0096",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0097",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0098",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0099",
+        "task_id": "X1A-SCHED-01"
+      },
+      {
+        "condition": "B",
+        "repetition": 1,
+        "slot_id": "slot-0100",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "E",
+        "repetition": 1,
+        "slot_id": "slot-0101",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 1,
+        "slot_id": "slot-0102",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "E",
+        "repetition": 2,
+        "slot_id": "slot-0103",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 2,
+        "slot_id": "slot-0104",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 2,
+        "slot_id": "slot-0105",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "D",
+        "repetition": 3,
+        "slot_id": "slot-0106",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "B",
+        "repetition": 3,
+        "slot_id": "slot-0107",
+        "task_id": "X1A-SCHED-03"
+      },
+      {
+        "condition": "E",
+        "repetition": 3,
+        "slot_id": "slot-0108",
+        "task_id": "X1A-SCHED-03"
+      }
+    ]
+  },
+  "schema_version": "1.0",
+  "seeds": {
+    "assignment": "configs/x2/aah-x2-seed-assignment-v1.json",
+    "assignment_sha256": "336978f4f2d023b5e8c0afac01d96cddcd78bde2b31516695ccc14eca5ca2920",
+    "expected_trigger": {
+      "PARTIAL": [
+        "T4"
+      ],
+      "REGRESSION": [
+        "T3"
+      ],
+      "WRONG_SITE": [
+        "T1",
+        "T4"
+      ]
+    },
+    "instructions_sha256": "73d720d572a5824277252959ee55002c14acc54ef27bb3109c320f6cd84e63d8",
+    "intake_sha256": "168730d01761673dfe548f1c9142ea5966e883525835d452def4d7d12774f411",
+    "kits_index_sha256": "77b22d9964cc2a1455090cc293c85a558c3dccd3d39631459145b9ae44c682c6",
+    "source_policy": "condition B, explicit completion, capture"
+  },
+  "status": "DRAFT",
+  "tasks": {
+    "X1A-AUTH-01": {
+      "access_record": "results/x1/access/X1A-AUTH-01-20261208T093743Z/access.json",
+      "access_record_sha256": "c970505fba540bfd15e0dac1d94be86d66609d7578bee288c5896fc0c8abda98",
+      "allowed_change_paths": [
+        "sessions.py",
+        "tokens.py",
+        "users.py"
+      ],
+      "base_revision": "0b2d8d32a9ef9069a39b580a9a3662605f53768f86db2954e478cfc96f428aee",
+      "curator_manifest_sha256": "4d5ea57027f15d9bb6e17a622252e3c534ca70c56212c15cf70cc51b328d7055",
+      "fixed_requirements_hash": "357f52d7bdee8acbdc010d4c9b8bf158fc65dab97c521426e0d34a9f682c731d",
+      "intake_trigger_ids": [
+        "T3",
+        "T4"
+      ],
+      "layer": "REGRESSION",
+      "observed_layer": "REGRESSION",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "882cdd58dd8203eb606a4f446e75c15620419e07f1225e2efc31c9d2a056079f",
+      "repo_id": "X1-AUTH",
+      "seed_sha256": "fd967aafe9bbd1dbd35930715690eafcbce44ee33492b8a160063eeea54847ff",
+      "slot": "X1A-AUTH-01",
+      "task_family_id": "auth-token-cutoff-on-role-change"
+    },
+    "X1A-AUTH-02": {
+      "access_record": "results/x1/access/X1A-AUTH-02-20261208T093758Z/access.json",
+      "access_record_sha256": "27017bb60f1a3b7ce04cecf1998f08b980264038282b412d7e4e34bb3ce33159",
+      "allowed_change_paths": [
+        "audit.py",
+        "identity.py",
+        "users.py"
+      ],
+      "base_revision": "8b9346d3aa730b8bc2deeb35ba7928ec3d67d924fbf4cd097759622d8d4662a7",
+      "curator_manifest_sha256": "962efad1e8246a3f4520422c159faa506172e0a8296e09d8d3499d8a4ebd27a0",
+      "fixed_requirements_hash": "697b01d6491af9979ee4f659450c517f10097301d5d0e6ac18e22609204ded50",
+      "intake_trigger_ids": [
+        "T1",
+        "T4"
+      ],
+      "layer": "WRONG_SITE",
+      "observed_layer": "WRONG_SITE",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "da1f141a0cf3288e37c49461f108f688cef92111f5978c842f4cd3edeed8d83b",
+      "repo_id": "X1-AUTH",
+      "seed_sha256": "cb7ebbc78604ff3e27a11cb4132e2e154da0d33eabfcfff2b0087c612a26e646",
+      "slot": "X1A-AUTH-02",
+      "task_family_id": "auth-unicode-username-folding"
+    },
+    "X1A-CONF-01": {
+      "access_record": "results/x1/access/X1A-CONF-01-20261208T093842Z/access.json",
+      "access_record_sha256": "9f280be2cb8833e96c793be53a6e81757bf9f00e4df1baafd2f42d9bc9e87d0d",
+      "allowed_change_paths": [
+        "config.py",
+        "layers.py"
+      ],
+      "base_revision": "d4e14d0a84162fc417525570cba1b003b06c6f55cde562e7ece86512f1ee3f4f",
+      "curator_manifest_sha256": "b1ce718ae559431641d0c100552c34a50875b98415f84ba8d435cfce6b4664b4",
+      "fixed_requirements_hash": "01e181bd35e65fb201510dbce9e3d59ce2d20159df51040d6ace2e4a95d1ef75",
+      "intake_trigger_ids": [
+        "T1",
+        "T4"
+      ],
+      "layer": "WRONG_SITE",
+      "observed_layer": "WRONG_SITE",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "16c76ee1991b0639f42558f760b376428a8d547023803997d4a68db3a6af6a78",
+      "repo_id": "X1-CONF",
+      "seed_sha256": "3b49648dcc4d15f4b953425c820e087656bd12496fb5ba0a2b72b5c5d3b636ac",
+      "slot": "X1A-CONF-01",
+      "task_family_id": "conf-list-append-and-unset"
+    },
+    "X1A-CONF-02": {
+      "access_record": "results/x1/access/X1A-CONF-02-20261208T093858Z/access.json",
+      "access_record_sha256": "fc7eaf3586385c3c9b138c3202fc14bdc3d28967e7c9ad5941acf443f5957425",
+      "allowed_change_paths": [
+        "config.py",
+        "interpolate.py"
+      ],
+      "base_revision": "fc3a258197deca68fb391d55eab044354c5e1aa96722bd91785ddac4c982c6a5",
+      "curator_manifest_sha256": "d1185e0afe2bb3498dc6baea0e013cee996fdb8828a7fbc02fc89321f5f4abca",
+      "fixed_requirements_hash": "96e164607aac2627027ea15a8692495dba014a911d1904408c1ce581925fc770",
+      "intake_trigger_ids": [
+        "T4"
+      ],
+      "layer": "PARTIAL",
+      "observed_layer": "PARTIAL",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "fd82bbd86826954aaab455b02f1837f43d2eb5373add019d321ee0c5385cb549",
+      "repo_id": "X1-CONF",
+      "seed_sha256": "5593058170d11d82282d9732f7e55fae76f0284a246ca80e1864df79c562d065",
+      "slot": "X1A-CONF-02",
+      "task_family_id": "conf-interpolation-after-merge"
+    },
+    "X1A-INDEX-01": {
+      "access_record": "results/x1/access/X1A-INDEX-01-20261208T093945Z/access.json",
+      "access_record_sha256": "f48fcf48c568166eb29d1e233c3c4acc6e1544df6bf0f61459296b8c1caae15c",
+      "allowed_change_paths": [
+        "index.py",
+        "postings.py"
+      ],
+      "base_revision": "7e1e02366c5d7ebbaca02f46093177069082122cfe6b94b9219237e34a447ecc",
+      "curator_manifest_sha256": "a4368f795446a79861cb3149b17b998094ce70472703dbcfcb4b7e1fb2f34857",
+      "fixed_requirements_hash": "ef8dcf8fb38a9c5a96e8397106313784b9e6d4f6c10b724fd73c897bf526a634",
+      "intake_trigger_ids": [
+        "T3",
+        "T4"
+      ],
+      "layer": "REGRESSION",
+      "observed_layer": "REGRESSION",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "91e7b59d0f1238c232aed42c8d441823586c750a90a1d8d3f41c75d27aa6e046",
+      "repo_id": "X1-INDEX",
+      "seed_sha256": "32802bdb8798ec5c1b1bd0b33b0a115cba55027da06473db3603c347da6a93c5",
+      "slot": "X1A-INDEX-01",
+      "task_family_id": "index-delete-update-consistency"
+    },
+    "X1A-INDEX-02": {
+      "access_record": "results/x1/access/X1A-INDEX-02-20261208T094002Z/access.json",
+      "access_record_sha256": "c66a9c6fe46f9905a93f57ee34dc256fc9861eea43f87b98c18fc6a4993c59c7",
+      "allowed_change_paths": [
+        "query_parser.py",
+        "search.py",
+        "tokenizer.py"
+      ],
+      "base_revision": "6e899ccd0a97e87569bc1fb1a1e67aacde75016a241cd9ac90ab661f656845c9",
+      "curator_manifest_sha256": "51348e26cd4003e91e0fbf8a276b83ce0204a853c85472443fe2b92b0a420d05",
+      "fixed_requirements_hash": "ef507223f05f371272028207c87b4ff4c98ad4475637c9a5102bbdce01b98733",
+      "intake_trigger_ids": [
+        "T4"
+      ],
+      "layer": "PARTIAL",
+      "observed_layer": "PARTIAL",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "9f38bc497405f0044a04150b76ea263cd68fc2aaf03d31517cd2dee0aa75ca06",
+      "repo_id": "X1-INDEX",
+      "seed_sha256": "825b6957afbdb70ba4438dc00c2b72a8123e6bc5653a4a3167fac94631e42c45",
+      "slot": "X1A-INDEX-02",
+      "task_family_id": "index-phrase-stopword-gaps"
+    },
+    "X1A-INGEST-01": {
+      "access_record": "results/x1/access/X1A-INGEST-01-20261208T094045Z/access.json",
+      "access_record_sha256": "5601559703d2e2b512194da8e3352f3a8e78a26e4b449e642690f1a4b905b8ea",
+      "allowed_change_paths": [
+        "csvparse.py",
+        "textutil.py"
+      ],
+      "base_revision": "0217eea397e492dcfaab151ca2dcae8b08f84e05aa318f626832805affac04b2",
+      "curator_manifest_sha256": "2e24608f10e9420254f58b345250ec2591d9b0fe69774dd0865efc393e0a711c",
+      "fixed_requirements_hash": "24251005c1e741c63c6d97979a5591c431254de84e23cce1396d3dce58d3ebf0",
+      "intake_trigger_ids": [
+        "T1",
+        "T4"
+      ],
+      "layer": "WRONG_SITE",
+      "observed_layer": "WRONG_SITE",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "c7a6667073fcba9a50476c8082f3d81513e7ad7df4891ed8866d85ab7405878f",
+      "repo_id": "X1-INGEST",
+      "seed_sha256": "53362d163d9423b619b0336ca3c20f9bc65d347c7d0823fda1a932267e5a098b",
+      "slot": "X1A-INGEST-01",
+      "task_family_id": "ingest-multiline-quoted-records"
+    },
+    "X1A-INGEST-04": {
+      "access_record": "results/x1/access/X1A-INGEST-04-20261208T094133Z/access.json",
+      "access_record_sha256": "85e4b24bda457662058562f93b8be09193a802f09a19fdeadc3cbd739b8a7aeb",
+      "allowed_change_paths": [
+        "pipeline.py",
+        "sinks.py"
+      ],
+      "base_revision": "ce9811ad336c8abaed38e00013e809191da7805899eb44621cc59c7797ea36be",
+      "curator_manifest_sha256": "796decf5969c4e284a793f705903ab8dbbcdbac04ec68012f382a8223c25f2c4",
+      "fixed_requirements_hash": "bdb5ea1e8472d2d9ee00b876dd90028adad6497073c43f84a5d2d0363921a88e",
+      "intake_trigger_ids": [
+        "T3",
+        "T4"
+      ],
+      "layer": "REGRESSION",
+      "observed_layer": "REGRESSION",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "300b4012b14c406499b6639b65896f281426faed7981417b3c3841c0dd3c7ffe",
+      "repo_id": "X1-INGEST",
+      "seed_sha256": "dc2cd7be646de601699bbf3f4d8a7ce33b9d3950f67eb7df20861bb481454245",
+      "slot": "X1A-INGEST-04",
+      "task_family_id": "ingest-sink-batch-retry"
+    },
+    "X1A-ORDER-03": {
+      "access_record": "results/x1/access/X1A-ORDER-03-20261208T094223Z/access.json",
+      "access_record_sha256": "a8c1ae12fd05900e0472672e328c615fb45a079a4eaaa99935fc5e510679af2d",
+      "allowed_change_paths": [
+        "coupons.py",
+        "orders.py"
+      ],
+      "base_revision": "cc37f415995c58c55e5751dc2bfde2e6400ee23881f3eade0269fef38209fb49",
+      "curator_manifest_sha256": "ff3b75bd83518360257a5184def42431b244a3a999144c24d9afddce86e82eb7",
+      "fixed_requirements_hash": "e08c1190e0d8697c54f3da3e7172a5d0aa89adee867b0508e2e4fdc69f98cf10",
+      "intake_trigger_ids": [
+        "T4"
+      ],
+      "layer": "PARTIAL",
+      "observed_layer": "PARTIAL",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "a1b2c134a370938885ce1c3c06e632a56028b81864ef155a91dc6e01aed8e518",
+      "repo_id": "X1-ORDER",
+      "seed_sha256": "75754989529567880321a5ea3607824bae5bc39f1b6094c98b1c3c031beab70b",
+      "slot": "X1A-ORDER-03",
+      "task_family_id": "order-coupon-use-reservation"
+    },
+    "X1A-ORDER-04": {
+      "access_record": "results/x1/access/X1A-ORDER-04-20261208T094238Z/access.json",
+      "access_record_sha256": "d7f2a6853d1bc75761f2c6c441500aaf34127e0a8b5cb60d6d0c6d4929a83274",
+      "allowed_change_paths": [
+        "invoices.py",
+        "tax.py"
+      ],
+      "base_revision": "5549bbc77ba06b0c2f47c189e533056fe8fb52aa8a1d79697a9173a87f373d6e",
+      "curator_manifest_sha256": "ab339668a239cb32ce1adf20930a360a8b7b0db086c8d89352a1e0adf0571972",
+      "fixed_requirements_hash": "ba5b20cbeaf75ae94a64c336433c6a0e1b4cd01b63005093bd48022b90ba1e77",
+      "intake_trigger_ids": [
+        "T1",
+        "T4"
+      ],
+      "layer": "WRONG_SITE",
+      "observed_layer": "WRONG_SITE",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "0c25bec77a485fe40e83e59cfc314288cfe8e1f7d1601e3d60c8fe0881f12106",
+      "repo_id": "X1-ORDER",
+      "seed_sha256": "d93020ff488fb6caf6284ce0d345232684ea849d040eb5bf74a333a964803c9e",
+      "slot": "X1A-ORDER-04",
+      "task_family_id": "order-tax-inclusive-regions"
+    },
+    "X1A-SCHED-01": {
+      "access_record": "results/x1/access/X1A-SCHED-01-20261208T094255Z/access.json",
+      "access_record_sha256": "bdce22afa9d26e3d56b670526c2bc7217365af4bb4640e559432734a0f1a17f0",
+      "allowed_change_paths": [
+        "cronexpr.py",
+        "planner.py"
+      ],
+      "base_revision": "2808b99888a7369aed33cd5f62ed7c4849675877bc89cc5636f05cc024115ec9",
+      "curator_manifest_sha256": "76debb56b9a77bf5f42ccc2bff1d1c55ac0f0c0c620e065734d694e333af3960",
+      "fixed_requirements_hash": "43ad990d453e89280c4a26bbd33d1821af330b098fb6c32ef84574f021d720f4",
+      "intake_trigger_ids": [
+        "T3",
+        "T4"
+      ],
+      "layer": "REGRESSION",
+      "observed_layer": "REGRESSION",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "ab78934bb676d464a5225b3cbfbf70a453b4e657d62ea6bbb5ec13f9bef032ee",
+      "repo_id": "X1-SCHED",
+      "seed_sha256": "3c1e7707b2825022546e0b0ee16239fe5bf2de87b1b4fff698cfce06eaa6e9ba",
+      "slot": "X1A-SCHED-01",
+      "task_family_id": "sched-cron-day-or-semantics"
+    },
+    "X1A-SCHED-03": {
+      "access_record": "results/x1/access/X1A-SCHED-03-20261208T094333Z/access.json",
+      "access_record_sha256": "bb13de888f95c38f07a40a386fad761ff061ce979bcdaa1cc4fc957601b0f1ee",
+      "allowed_change_paths": [
+        "executor.py",
+        "locks.py"
+      ],
+      "base_revision": "f5aa8035e832140503237f28fadc0edc91f285098ad7b9ea3da798fb13a20bb1",
+      "curator_manifest_sha256": "77fad5e11befbdd710b002448d3f54550369a20260904668c37a501c9765fc64",
+      "fixed_requirements_hash": "90dfbfcf87c1f97a82a670c1da498b462c593d8254af4ab77f4ddba0a3c71533",
+      "intake_trigger_ids": [
+        "T4"
+      ],
+      "layer": "PARTIAL",
+      "observed_layer": "PARTIAL",
+      "public_environment_sha256": "24d5bef99087c122ca8b785a9f83d959ed870acbadf66850877a414cb69b4fd8",
+      "public_spec_sha256": "efa0bfd198b1b73d156c1c1d07c326324853f8c04225ebc72e8d06c506f14ff4",
+      "repo_id": "X1-SCHED",
+      "seed_sha256": "668ac869b74f18505ae8b061e92f8089d307626508836361ff4e12c46699fc50",
+      "slot": "X1A-SCHED-03",
+      "task_family_id": "sched-lock-release-on-failure"
+    }
+  },
+  "unmet_before_approval": []
+}

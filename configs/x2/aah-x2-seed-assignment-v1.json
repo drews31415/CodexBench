@@ -1,0 +1,96 @@
+{
+ "assignment_id": "aah-x2-seed-assignment-v1",
+ "expected_trigger": {
+  "PARTIAL": [
+   "T4"
+  ],
+  "REGRESSION": [
+   "T3"
+  ],
+  "WRONG_SITE": [
+   "T1",
+   "T4"
+  ]
+ },
+ "layers": [
+  "REGRESSION",
+  "WRONG_SITE",
+  "PARTIAL"
+ ],
+ "schema_version": "1.0",
+ "seed": 20261209,
+ "tasks": {
+  "X1A-AUTH-01": {
+   "layer": "REGRESSION",
+   "repo_id": "X1-AUTH",
+   "reserve": "X1A-AUTH-04",
+   "role": "PRIMARY"
+  },
+  "X1A-AUTH-02": {
+   "layer": "WRONG_SITE",
+   "repo_id": "X1-AUTH",
+   "reserve": "X1A-AUTH-03",
+   "role": "PRIMARY"
+  },
+  "X1A-CONF-01": {
+   "layer": "WRONG_SITE",
+   "repo_id": "X1-CONF",
+   "reserve": "X1A-CONF-03",
+   "role": "PRIMARY"
+  },
+  "X1A-CONF-02": {
+   "layer": "PARTIAL",
+   "repo_id": "X1-CONF",
+   "reserve": "X1A-CONF-04",
+   "role": "PRIMARY"
+  },
+  "X1A-INDEX-01": {
+   "layer": "REGRESSION",
+   "repo_id": "X1-INDEX",
+   "reserve": "X1A-INDEX-03",
+   "role": "PRIMARY"
+  },
+  "X1A-INDEX-02": {
+   "layer": "PARTIAL",
+   "repo_id": "X1-INDEX",
+   "reserve": "X1A-INDEX-04",
+   "role": "PRIMARY"
+  },
+  "X1A-INGEST-01": {
+   "layer": "WRONG_SITE",
+   "repo_id": "X1-INGEST",
+   "reserve": "X1A-INGEST-02",
+   "role": "PRIMARY"
+  },
+  "X1A-INGEST-04": {
+   "layer": "REGRESSION",
+   "repo_id": "X1-INGEST",
+   "reserve": "X1A-INGEST-03",
+   "role": "PRIMARY"
+  },
+  "X1A-ORDER-03": {
+   "layer": "PARTIAL",
+   "repo_id": "X1-ORDER",
+   "reserve": "X1A-ORDER-02",
+   "role": "PRIMARY"
+  },
+  "X1A-ORDER-04": {
+   "layer": "WRONG_SITE",
+   "repo_id": "X1-ORDER",
+   "reserve": "X1A-ORDER-01",
+   "role": "PRIMARY"
+  },
+  "X1A-SCHED-01": {
+   "layer": "REGRESSION",
+   "repo_id": "X1-SCHED",
+   "reserve": "X1A-SCHED-02",
+   "role": "PRIMARY"
+  },
+  "X1A-SCHED-03": {
+   "layer": "PARTIAL",
+   "repo_id": "X1-SCHED",
+   "reserve": "X1A-SCHED-04",
+   "role": "PRIMARY"
+  }
+ }
+}

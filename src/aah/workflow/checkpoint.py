@@ -63,6 +63,26 @@ def load_reference(source: Path, ref: BranchRef):
     return record
 
 
+def stage(source: Path, record, artifact_root: Path):
+    """Copy the checkpoint's verified snapshots, blobs and bundle into ``artifact_root``.
+
+    Enough to prepare a workspace from ``record.workspace_bundle`` before the workflow starts (a
+    prepared branch); ``restore`` calls it again, which is idempotent. Returns the copier."""
+    source_artifacts = source / "artifacts"
+    def copy(kind, digest):
+        store_bytes(artifact_root, digest_ref(kind, digest), verified_bytes(source_artifacts, kind, digest))
+    for snapshot in record.snapshots:
+        if (snapshot.repo_id, snapshot.base_commit, snapshot.complete) != (record.snapshot.repo_id, record.snapshot.base_commit, True):
+            raise ContractError("checkpoint history has a foreign snapshot")
+        manifest = read_manifest(source_artifacts, snapshot)
+        copy("snapshots", snapshot.snapshot_id)
+        for entry in manifest["files"]:
+            if entry["state"] == "present":
+                copy("blobs", entry["sha256"])
+    copy("patches", record.workspace_bundle.patch_hash)
+    return copy
+
+
 def restore(workflow, source, record):
     request, manager = workflow.request, workflow.manager
     if (request.policies.condition == Condition.A or request.run_id == record.source_run_id
@@ -74,19 +94,8 @@ def restore(workflow, source, record):
             or workflow.cap != record.supplement_cap or workflow.config.session_mode != SessionMode.NEW_SESSION
             or environment(workflow.config, workflow.caps) != record.environment_hash):
         raise ContractError("checkpoint and branch inputs differ")
-    source_artifacts = source / "artifacts"
-    def copy(kind, digest):
-        store_bytes(manager.artifact_root, digest_ref(kind, digest), verified_bytes(source_artifacts, kind, digest))
-    for snapshot in record.snapshots:
-        if (snapshot.repo_id, snapshot.base_commit, snapshot.complete) != (record.snapshot.repo_id, record.snapshot.base_commit, True):
-            raise ContractError("checkpoint history has a foreign snapshot")
-        manifest = read_manifest(source_artifacts, snapshot)
-        copy("snapshots", snapshot.snapshot_id)
-        for entry in manifest["files"]:
-            if entry["state"] == "present":
-                copy("blobs", entry["sha256"])
-        workflow.history[snapshot.snapshot_id] = snapshot
-    copy("patches", record.workspace_bundle.patch_hash)
+    copy = stage(source, record, manager.artifact_root)
+    workflow.history.update({snapshot.snapshot_id: snapshot for snapshot in record.snapshots})
     data = load_record(CommonEvidence, verified_bytes(source, "common-evidence", record.common_evidence_hash))
     view = EvidenceView(data.records, data.checks)
     history = verified_bytes(source, "common-history", record.common_history_hash)
