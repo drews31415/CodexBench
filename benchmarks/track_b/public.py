@@ -12,6 +12,7 @@ from pathlib import Path
 
 from aah.domain import ContractError
 from aah.runtime.container_checks import PytestCheck
+from aah.runtime.container_overlay import blob_id, image_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = Path(__file__).with_name("b2_public")
@@ -21,6 +22,12 @@ INSTRUCTIONS_SHA256 = "e51c77d39858d04365baa33d9ca0cf8e827706bd253699d5b4556a905
 DATASET_REVISION = "babb27e45e072219195db7a744bbf0d3c1a36e56"
 REPRO_TIMEOUT_MS = 120_000
 REGRESSION_TIMEOUT_MS = 600_000
+# Curator PASS records not used in track B, with the reason (user decision, DL-044 B2).
+EXCLUDED = {"SWELIVE-P02": "base tree has tracked symlinks; the common workspace snapshot refuses links"}
+# Images whose /testbed ships with uncommitted changes to tracked files: the expected git blob IDs.
+# They become the environment commit under the public tests (container_overlay). Any other image
+# must be clean.
+ENVIRONMENT = {"SWELIVE-P06": {"setup.py": "1c344fe7e3a319139ec357fadeede63bf3c4959f"}}
 
 
 @dataclass(frozen=True)
@@ -64,4 +71,12 @@ def load(candidate_id):
 
 
 def candidate_ids():
-    return sorted(p.stem for p in PUBLIC.glob("SWELIVE-*.json"))
+    return sorted(p.stem for p in PUBLIC.glob("SWELIVE-*.json") if p.stem not in EXCLUDED)
+
+
+def environment(task):
+    """Read the task image's uncommitted changes and check them against ``ENVIRONMENT``."""
+    found = image_environment(task.image)
+    if {p: blob_id(d) for p, d in found.items()} != ENVIRONMENT.get(task.candidate_id, {}):
+        raise ContractError(f"{task.candidate_id}: the image's uncommitted changes are not the pinned environment")
+    return found

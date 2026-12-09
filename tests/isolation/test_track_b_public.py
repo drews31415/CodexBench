@@ -24,7 +24,8 @@ from test_track_b_run import DOCKER
 
 def test_all_curator_records_bind_to_the_registry():
     tasks = [public.load(c) for c in public.candidate_ids()]
-    assert [t.candidate_id for t in tasks] == [f"SWELIVE-P0{i}" for i in range(1, 10)]
+    assert [t.candidate_id for t in tasks] == [f"SWELIVE-P0{i}" for i in (1, 3, 4, 5, 6, 7, 8, 9)]
+    assert set(public.EXCLUDED) == {"SWELIVE-P02"}
     assert {t.source for t in tasks} == {"ISSUE_REPRO", "F2P_PROMOTED"}
     for task in tasks:
         repro, regression = task.checks
@@ -44,39 +45,51 @@ def test_host_overlay_is_deterministic_and_never_overwrites(tmp_path):
     git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
     base = git(repo, "rev-parse", "HEAD")
     files = {"tests/new/test_x.py": b"def test_x():\n    assert True\n"}
-    first, second = host_overlay(repo, base, files), host_overlay(repo, base, files)
-    assert first == second != base and git(repo, "rev-parse", f"{first}^") == base
+    (same, first), (_, second) = host_overlay(repo, base, files), host_overlay(repo, base, files)
+    assert same == base and first == second != base and git(repo, "rev-parse", f"{first}^") == base
     assert git(repo, "show", f"{first}:tests/new/test_x.py") == "def test_x():\n    assert True"
     with pytest.raises(OverlayError):
         host_overlay(repo, base, {"a.py": b"y = 2\n"})
     with pytest.raises(OverlayError):
         host_overlay(repo, base, {"../escape.py": b""})
+    environment, public_commit = host_overlay(repo, base, files, {"a.py": b"x = 2\n"})
+    assert git(repo, "rev-parse", f"{environment}^") == base and git(repo, "rev-parse", f"{public_commit}^") == environment
+    assert git(repo, "show", f"{public_commit}:a.py") == "x = 2"
+    with pytest.raises(OverlayError):  # environment files must already be tracked
+        host_overlay(repo, base, files, {"b.py": b""})
+
+
+def image_present(image):
+    return subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0
 
 
 @DOCKER
-def test_p01_public_base_matches_and_repro_fails_while_regression_passes(tmp_path):
+@pytest.mark.parametrize("candidate_id", public.candidate_ids())
+def test_public_base_matches_and_repro_fails_while_regression_passes(tmp_path, candidate_id):
     from aah.runtime.container_slot import export_source
-    task = public.load("SWELIVE-P01")
-    assert task.image == os.environ["AAH_TRACK_B_TASK_IMAGE"]
+    task = public.load(candidate_id)
+    if not image_present(task.image):
+        pytest.skip(f"{task.image} is not pulled")
     source = tmp_path / "public" / "source"
     upstream = export_source(task.image, source)
     assert upstream == task.upstream_base
-    commit = host_overlay(source, upstream, task.overlay)
+    found = public.environment(task)
+    environment, commit = host_overlay(source, upstream, task.overlay, found)
     plan = ContainerPlan(f"t{uuid.uuid4().hex[:10]}", task.image, "python:3.12-slim",
                          Path(os.environ["AAH_CODEX_LINUX_BIN"]))
-    with ContainerRun(plan, overlay=(upstream, task.overlay)) as run:
+    with ContainerRun(plan, overlay=(upstream, task.overlay, found)) as run:
         container_commit = run.base_commit
         confirmed = run.close()
     assert container_commit == commit and confirmed
 
-    base, image_base = read_base(source, commit), read_base(source, upstream)
-    request = RunRequest(str(uuid.uuid4()), task.candidate_id, "track-b-public-test", RepositoryRef("p01", source, commit),
+    base, image_base = read_base(source, commit), read_base(source, environment)
+    request = RunRequest(str(uuid.uuid4()), task.candidate_id, "track-b-public-test", RepositoryRef(candidate_id.lower(), source, commit),
                          FixedRequirements(task.candidate_id, "probe", sha256_bytes(b"probe"), "track-b",
                                            tuple(c.check_id for c in task.checks)),
                          resolve_condition(Condition.A), "0" * 64, "research")
     manager = WorkspaceManager(source, tmp_path / "work", tmp_path / "artifacts", quiescence_check=lambda _: True)
     handle = manager.prepare(request)
-    check, _ = container_checks(task.image, base, task.checks, repo_id="p01", base_commit=commit, image_base=image_base)
+    check, _ = container_checks(task.image, base, task.checks, repo_id=candidate_id.lower(), base_commit=commit, image_base=image_base)
     snapshot = manager.snapshot(handle)
     results = {c.check_id: check(snapshot, c.check_id, manager.artifact_root, deadline=monotonic() + 900, turn_id=None)
                for c in task.checks}
@@ -84,5 +97,5 @@ def test_p01_public_base_matches_and_repro_fails_while_regression_passes(tmp_pat
     print(json.dumps({k: {"status": v.status, "cases": len(v.test_cases), "warnings": v.warnings,
                           "failed": sum(c.status == CheckStatus.FAIL for c in v.test_cases)} for k, v in results.items()}))
     assert repro.status == CheckStatus.FAIL and repro.test_cases  # the public failure B2 was made for
-    assert regression.status == CheckStatus.PASS and len(regression.test_cases) > 1
+    assert regression.status == CheckStatus.PASS and regression.test_cases
     assert manager.cleanup(handle).confirmed

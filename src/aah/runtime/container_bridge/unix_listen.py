@@ -1,60 +1,70 @@
 """Task-container side: accept on a unix socket; per connection run argv and copy bytes.
 
     python unix_listen.py <socket path> -- <argv...>
+
+Plain sockets and threads so it runs on every task image's Python (3.6 included).
 """
-import asyncio
 import os
+import socket
+import subprocess
 import sys
+import threading
 
 CHUNK = 65536
 
 
-async def copy(read, write, finish):
+def pump(read, write, finish):
     try:
         while True:
-            data = await read(CHUNK)
+            data = read(CHUNK)
             if not data:
                 break
-            await write(data)
+            write(data)
+    except OSError:
+        pass
     finally:
-        finish()
+        try:
+            finish()
+        except OSError:
+            pass
 
 
-def make_client(argv):
-    async def client(reader, writer):
-        process = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.PIPE,
-                                                       stdout=asyncio.subprocess.PIPE)
+def serve_one(connection, argv):
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
 
-        async def to_socket(data):
-            writer.write(data)
-            await writer.drain()
+    def to_process(data):
+        process.stdin.write(data)
+        process.stdin.flush()
 
-        async def to_process(data):
-            process.stdin.write(data)
-            await process.stdin.drain()
-
-        await asyncio.gather(copy(process.stdout.read, to_socket, writer.close),
-                             copy(reader.read, to_process, process.stdin.close), return_exceptions=True)
-        if process.returncode is None:
-            process.kill()
-        await process.wait()
-    return client
+    outbound = threading.Thread(target=pump, args=(process.stdout.read, connection.sendall,
+                                                   lambda: connection.shutdown(socket.SHUT_WR)), daemon=True)
+    inbound = threading.Thread(target=pump, args=(connection.recv, to_process, process.stdin.close), daemon=True)
+    outbound.start()
+    inbound.start()
+    outbound.join()
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+    connection.close()
 
 
-async def serve(path, argv):
+def serve(path, argv):
     if os.path.exists(path):
         os.unlink(path)
-    server = await asyncio.start_unix_server(make_client(argv), path)
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
     os.chmod(path, 0o600)
+    server.listen(16)
     print("listening", path, flush=True)
-    async with server:
-        await server.serve_forever()
+    while True:
+        connection, _ = server.accept()
+        threading.Thread(target=serve_one, args=(connection, argv), daemon=True).start()
 
 
 def main(args):
     if len(args) < 3 or args[1] != "--":
         raise SystemExit("usage: unix_listen.py <socket> -- <argv...>")
-    asyncio.run(serve(args[0], args[2:]))
+    serve(args[0], args[2:])
 
 
 if __name__ == "__main__":

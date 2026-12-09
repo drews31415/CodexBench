@@ -98,7 +98,8 @@ class ContainerRun:
     cleanup_seconds: float = 15.0
     output_limit: int = 4 * 1024 * 1024
     base_commit: str | None = None
-    # (upstream base commit, {path: bytes}): public test files committed on top before the run (B2).
+    # (upstream base commit, {path: bytes}[, environment {path: bytes}]): the image's own uncommitted
+    # changes and the public test files, committed on top before the run (B2, container_overlay).
     overlay: tuple | None = None
     credential_leak: bool = False
     dispatches: list = field(default_factory=list)
@@ -135,7 +136,9 @@ class ContainerRun:
             self._docker(*self.plan.executor_argv()[1:])
             self._wait_listening()
             if self.overlay is not None:
-                container_overlay(self.plan.executor_name, self.overlay[0], self.overlay[1], self.plan.workdir)
+                upstream, files, *environment = self.overlay
+                container_overlay(self.plan.executor_name, upstream, files, self.plan.workdir,
+                                  environment[0] if environment else None)
             head = self._exec("git", *GIT_SAFE, "-C", self.plan.workdir, "rev-parse", "HEAD").strip()
             dirty = self._exec("git", *GIT_SAFE, "-C", self.plan.workdir, "status", "--porcelain")
             if not re.fullmatch(r"[0-9a-f]{40}", head) or dirty.strip():

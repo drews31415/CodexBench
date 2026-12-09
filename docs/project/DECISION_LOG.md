@@ -1366,6 +1366,10 @@
 
 **B2 공개 검사 연결 (2026-12-09).** 큐레이터(claude-opus-5-5, 별도 세션)가 P01–P09 9건 모두 PASS로 넘겼다(ISSUE_REPRO 5: P01·P02·P03·P05·P06, F2P_PROMOTED 4: P04·P07·P08·P09). 개발 세션은 `public/`만 받았고 `private/`는 열지 않았다. 사본은 `benchmarks/track_b/b2_public/`(바이트 일치 확인). `benchmarks/track_b/public.py`가 기록마다 레지스트리(기준 커밋·이미지 digest)·데이터셋 리비전·지침 해시(`e51c77d3…`)·테스트 파일 해시·자체 확인 항목을 대조한 뒤 검사 2개(`<id>-repro` P-FUNC, `<id>-regression` P-REG)를 만든다. `src/aah/runtime/container_overlay.py`는 공개 테스트를 기준 커밋 위 커밋 1개로 얹는다. 신원·날짜·메시지를 고정하고 `hash-object --no-filters`를 써서 호스트 원천과 과제 컨테이너에서 같은 커밋 ID가 나온다. 기존 파일 덮어쓰기와 경로 탈출은 거절한다. `ContainerRun(overlay=…)`/`run_container_slot(overlay=…)`가 실행 전 컨테이너에 적용하고, `container_checks(image_base=…)`는 스냅숏을 이미지의 원래 기준에 대해 스테이징하되 신뢰 테스트 변경은 공개 기준에 대해 판단한다. P02의 공개 테스트는 새 하위 폴더(`lib/matplotlib/tests/aah_public/`)에 있고(큐레이터 보고: 기존 폴더에 직접 두면 import 불가) 덮어쓰기 쪽 도구가 폴더를 만든다. P04 회귀 선택자 2개는 정답 적용 시 실패해 큐레이터가 제외했다(이름은 비공개, 공개 기록에는 개수만). 검증(Docker, P01): 호스트·컨테이너 공개 기준 커밋 일치, 재현 검사 FAIL(2건 실패), 회귀 검사 PASS(14건). P02–P09의 Docker 확인은 해당 이미지를 받은 뒤 한다.
 
+**B2 Docker 확인 P01–P09 (2026-12-09).** 9개 이미지(큐레이터가 받아 둔 것)로 과제별 테스트를 돌렸다. 7건(P01·P03·P04·P05·P07·P08·P09)은 호스트·컨테이너 공개 기준 커밋이 같고, 재현 검사 FAIL·회귀 검사 PASS다. P09 이미지는 Python 3.6이라 `unix_listen.py`의 `asyncio.run`이 없어 리스너가 뜨지 않았다. 소켓·스레드 방식으로 바꿨고 기존 트랙 B 컨테이너 테스트도 다시 통과했다. 실패 2건은 실행 경로의 한계다. P02(matplotlib): 기준 트리에 심볼릭 링크 8개(`lib/matplotlib/mpl-data/images/*-symbolic.svg`)가 있어 공통 스냅숏(`read_base`)이 거절한다. P06(sqllineage-557): 이미지의 `/testbed`에 커밋되지 않은 환경 수정(`setup.py`의 `sqlfluff==3.0.3`→`2.3.5`)이 있어 실행기의 깨끗한 체크아웃 확인에서 멈춘다. 두 건의 처리는 사용자가 정했다(아래).
+
+**B2 P02 제외·P06 환경 커밋 (2026-12-09, 사용자 결정).** P02는 트랙 B에서 뺀다(`benchmarks/track_b/public.py`의 `EXCLUDED`, 공통 스냅숏의 링크 거절은 그대로 둔다). 트랙 B 과제는 8개(P01·P03–P09)다. P06은 이미지의 미커밋 수정을 "환경 커밋"으로 흡수한다. `container_overlay`가 기준 커밋 위에 환경 커밋, 그 위에 공개 테스트 커밋을 쌓는다. 환경 파일은 이미지에서 읽고(`image_environment`: 추적 파일 수정만 허용, 그 밖의 미커밋 상태는 거절), `public.py`의 `ENVIRONMENT`에 고정한 git blob ID(P06 `setup.py` `1c344fe7…`, SHA-256 `60ca1443…`)와 대조한다. 고정값이 없는 이미지는 깨끗해야 한다. 컨테이너에서는 환경 파일을 쓰지 않고 바이트가 같은지만 확인한다. 이미지가 그 상태로 설치돼 있어 채점 환경과도 맞고, 에이전트 패치에는 들어가지 않는다. 검사 스테이징 기준은 환경 커밋이다. 검증(Docker): 8개 모두 호스트·컨테이너 공개 기준 커밋이 같고, 재현 검사 FAIL·회귀 검사 PASS(P06 회귀 9건).
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1610,6 +1614,8 @@ flowchart TD
 | 2026-12-09 | DL-044 | `aah-policy-v6` 발급 | 트랙 B | v5와 parser(`swe-live-pytest-junit-v1`)·식별자·결정 ID만 다름(`2af2105c…`). pytest 검사기에 traceback frame 추가(트랙 A 규칙) | 사용자 승인 / 개발 세션 | `aah-policy-v6.json`, `test_policy_v6.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B2 큐레이터 지침 | 트랙 B | 이슈 본문 기반 공개 재현 테스트 작성 지침(설계 후 정답 확인, F2P 대체 경로, 공개/비공개 경계) | 개발 세션 | `TRACKB_B2_CURATOR_INSTRUCTIONS.md` | 해당 없음 |
 | 2026-12-09 | DL-044 | B2 공개 검사 연결 | 트랙 B | 큐레이터 공개 기록 9건 검증·공개 기준 커밋(호스트=컨테이너)·재현/회귀 검사 등록, P01 Docker 확인 | 개발 세션 | `container_overlay.py`, `benchmarks/track_b/public.py`, `test_track_b_public.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | B2 Docker 확인 | 트랙 B | 7/9 통과, Python 3.6 리스너 수정, P02(심볼릭 링크)·P06(이미지 환경 수정) 미결 | 개발 세션 | `unix_listen.py`, `test_track_b_public.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | B2 P02 제외·P06 환경 커밋 | 트랙 B | 과제 8개로 확정, 이미지 미커밋 수정을 고정된 환경 커밋으로 흡수, 8/8 Docker 확인 | 사용자 | `container_overlay.py`, `public.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 
