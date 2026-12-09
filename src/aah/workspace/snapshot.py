@@ -89,11 +89,15 @@ def read_regular(path: Path) -> tuple[bytes, str]:
             raise WorkspaceError("File identity changed while opening")
         data = file.read()
         after = os.fstat(file.fileno())
+    # Windows path stats add execute bits by extension (.bat, .cmd, .exe, .com) that handle
+    # stats do not; Windows has no execute bit, so compare and report the handle's mode there.
+    # Elsewhere both stats agree and the path stat is used as before.
+    mode = opened.st_mode if os.name == "nt" else before.st_mode
     if (after.st_nlink != 1 or before.st_size != len(data)
-            or before.st_mtime_ns != after.st_mtime_ns or before.st_mode != after.st_mode
+            or before.st_mtime_ns != after.st_mtime_ns or mode != after.st_mode
             or not os.path.samestat(after, checked_path(path).lstat())):
         raise WorkspaceError("File changed during capture")
-    return data, "100755" if before.st_mode & stat.S_IXUSR else "100644"
+    return data, "100755" if mode & stat.S_IXUSR else "100644"
 
 
 @dataclass(frozen=True)

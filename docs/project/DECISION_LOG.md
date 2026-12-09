@@ -1314,6 +1314,20 @@
   - 트랙 B 테스트 전체 12 passed.
 - **남은 것:** 실제 인증 방식과 허용 목록 확정(API 키 또는 ChatGPT 로그인), `web_search`·`multi_agent_v1` 처리 결정, 실행 기록(원시 이벤트·패치·dispatch 기록)을 기존 Evidence Ledger 형식으로 저장하는 연결, 그리고 승인된 Dev 실제 실행 1회.
 
+**B1 Evidence Ledger 연결 (2026-12-09, 실제 모델 호출 0, 외부 인터넷 연결 0).**
+- `src/aah/runtime/container_slot.py` `run_container_slot`: 트랙 A Main 실행기(`main_runner.run_slot`)와 같은 `experiment(manager, handle, dispatch, unchanged)` 계약을 제공한다. 그래서 기존 실험 코드(`LiveRuntime` 계열, 오케스트레이터, Observer, Evidence Ledger)를 바꾸지 않고 트랙 B에 쓸 수 있다.
+  - 호스트 미러: 에이전트는 과제 컨테이너 `/testbed`를 고친다. 호스트에는 같은 커밋에서 시작한 `WorkspaceManager` 작업 폴더를 두고, 턴이 끝날 때마다 기준 커밋 대비 바뀐 파일(추가·수정·삭제)을 tar로 가져와 맞춘다. 되돌린 파일은 기준 내용으로 복원한다. 일반 파일이 아닌 경로(symlink 등)는 미러하지 않고 `unsupported_paths`로 기록한다.
+  - 오케스트레이터는 턴이 끝난 뒤 이 미러를 스냅샷·diff·검사·기록하므로, 트랙 A와 같은 형식으로 Evidence Ledger에 들어간다.
+  - 호스트 원천: 이미지의 `/testbed/.git`만 복사(`export_source`). `read_base`는 git 객체만 읽는다.
+  - 턴 명령 `turn_command`: 트랙 A와 같은 플래그(`--ignore-user-config`, `--json`, 새 세션은 `--ephemeral`, 이어가기는 `exec resume`)에 `sandbox_mode="danger-full-access"`만 더한다.
+  - `operator` 기록: 트랙 표시 `B`, 컨테이너 기준 커밋, 턴별 dispatch 기록(상태, 종료 코드, 남은 프로세스, 미러한 경로 수, 미러 불가 경로, 인증 노출), 컨테이너 패치 SHA-256, 정리 확인.
+- **공통 코드 수정 (`workspace/snapshot.py` `read_regular`):** Windows는 경로 stat에서만 `.bat`·`.cmd`·`.exe`에 확장자로 실행 비트를 붙이고, 파일 핸들 stat에는 붙이지 않는다. 그래서 이런 파일은 "읽는 중 변경"으로 실패했다(P01의 `docs/make.bat`에서 발견). Windows에서는 핸들 stat의 mode로 비교·보고하도록 고쳤다. 이전에는 이런 파일이 있으면 항상 실패했으므로, 기존 트랙 A 기록 결과는 바뀌지 않는다. Linux·macOS 동작은 같다. 회귀 테스트 `tests/unit/test_snapshot_windows_modes.py`.
+- 테스트 `tests/isolation/test_track_b_slot.py`(P01 이미지, 가짜 모델): 한 턴에서 기존 파일 수정·새 파일·삭제가 호스트 미러, diff, 동결 패치에 모두 반영됐다(`CONTRIBUTING.md`, `LICENSE`, `aah_dir/new.txt`). Evidence Ledger 기록: `COMMAND`, `COMMAND_RESULT`, `COMPLETION`, `CHANGE`×3(+`UNKNOWN` 2: Codex의 메타데이터 경고 등). 턴 상태 `COMPLETED`, 정리 확인. 트랙 B 테스트 전체 14 passed.
+- **남은 한계·작업:**
+  - 공개 검사(public checks)는 아직 호스트 미러에서 실행되는 기존 방식 그대로다. SWE-bench-Live 과제의 검사는 과제 환경이 필요하므로, 과제 컨테이너 안에서 검사를 돌리는 연결이 B2(public 재현)와 함께 필요하다.
+  - 미러는 턴이 끝날 때만 맞춘다(턴 도중 스냅샷은 없다. 트랙 A도 턴 사이에만 스냅샷한다).
+  - 되돌린 파일 복원 경로는 아직 Docker 테스트로 직접 확인하지 않았다.
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1552,6 +1566,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 실행 경로 코드화 | 트랙 B | `container_exec.py`·bridge·fixture·격리 테스트(5 passed). 과제 컨테이너 root·`/etc` 쓰기 가능 확인, 패치는 `/testbed` diff로만 추출 | 개발 세션 | `test_track_b_container.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 네트워크 제한 | 트랙 B | 내부 네트워크 + 허용 목록 프록시. 직접 연결 차단, 목록 밖 403, Codex 프록시 경유 확인(7 passed). Codex 부가 연결(chatgpt.com 등) 거부 관찰 | 개발 세션 | `egress_proxy.py`, `egress_checks.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 실행기 연결 | 트랙 B | `ContainerRun`: 인증 파일 전달·출력 가림, 시간 초과 종료, 남은 프로세스 종료, `/testbed` 패치 추출, 정리 확인(트랙 B 12 passed) | 개발 세션 | `container_run.py`, `test_track_b_run.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | B1 Evidence Ledger 연결 | 트랙 B | `run_container_slot`이 트랙 A와 같은 실험 계약 제공(호스트 미러). Ledger에 명령·결과·완료·변경 기록 확인. Windows `.bat` 스냅샷 실패 수정(`read_regular`) | 개발 세션 | `container_slot.py`, `test_track_b_slot.py`, `test_snapshot_windows_modes.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 
