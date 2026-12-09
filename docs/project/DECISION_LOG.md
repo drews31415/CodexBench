@@ -1340,6 +1340,21 @@
   - `multi_agent_v1`은 하위 에이전트를 띄운다. AGENTS §3은 연구 대상 에이전트를 멀티에이전트로 바꾸지 않도록 한다.
   - 두 설정은 모든 조건의 턴 명령에 똑같이 들어가므로 조건 간 동등성은 유지된다. 트랙 A와는 도구 구성이 달라 결과를 합치지 않는다(이미 별도 보고로 정함).
 
+**B1 공개 검사 연결 (2026-12-09, 모델 호출 0).**
+- `src/aah/runtime/container_checks.py` `container_checks(task_image, base, checks, ...)`: 트랙 A 검사기와 같은 `check(snapshot, check_id, artifact_root, *, deadline, turn_id) -> CheckResult` 함수를 만든다. 오케스트레이터와 Evidence Ledger 쪽은 바꾸지 않는다.
+  - 에이전트가 쓰던 컨테이너는 쓰지 않는다. 매 검사마다 고정 이미지로 **새 컨테이너**(`--network none`, 권한 제거)를 띄운다. 스냅샷에서 기준 대비 바뀐 파일과 삭제 목록을 tar로 넘겨 적용한 뒤, 승인된 pytest 선택자를 실행한다. 결과는 JUnit XML로 받아 테스트 케이스(통과·실패·건너뜀, 실패 유형·메시지·fingerprint)로 바꾼다.
+  - 공개 테스트 파일(`trusted_paths`)이 바뀌거나 지워진 스냅샷은 실행하지 않는다(`NOT_RUN`, `PUBLIC_TEST_CHANGED`, 트랙 A와 같은 처리).
+  - 상태: pytest 종료 0 → `PASS`; 1·2이고 실패 케이스 있음 → `FAIL`(수집 오류 포함); 테스트 없음 → `INFRA_ERROR`(`NO_TESTS_COLLECTED`); 시간 초과 → `TIMEOUT`(컨테이너 kill).
+  - 환경 해시: 이미지 digest, 검사기 소스 해시, 권한 설정, 네트워크 없음, pytest 인자. 검사 정의 해시에 공개 테스트 파일 내용 해시를 묶는다.
+  - parser ID는 `swe-live-pytest-junit-v1`. 오케스트레이터는 검사 parser가 정책 버전의 `public_check_parser`와 같아야 한다(v5는 `main-unittest-frames-v1`). 그래서 트랙 B 실행에는 이 parser를 쓰는 **새 정책 버전**이 필요하다. 정책 버전 발급은 동결 전에 승인받는다.
+- 테스트 `tests/isolation/test_track_b_checks.py`(P01 이미지, 공개 선택자 `tests/core`, 신뢰 파일 `tests/core/test_models.py`):
+  - 기준 스냅샷 → `PASS`(25 케이스, `TRUSTED_RUNNER`)
+  - 소스 모듈을 일부러 망가뜨림 → `FAIL`(수집 오류 7건)
+  - 공개 테스트 파일 수정 → `NOT_RUN`(`PUBLIC_TEST_CHANGED`)
+  - 다른 파일(`README.md`) 삭제 → `PASS`(삭제가 적용된 상태로 실행)
+  - 검사 컨테이너는 남지 않음.
+- **남은 것:** 과제별 공개 선택자와 신뢰 파일 선정은 B2(큐레이터)가 한다. 이 모듈은 받은 선택자만 실행한다. 숨은 테스트·정답 패치에는 접근하지 않는다.
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1580,6 +1595,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 실행기 연결 | 트랙 B | `ContainerRun`: 인증 파일 전달·출력 가림, 시간 초과 종료, 남은 프로세스 종료, `/testbed` 패치 추출, 정리 확인(트랙 B 12 passed) | 개발 세션 | `container_run.py`, `test_track_b_run.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 Evidence Ledger 연결 | 트랙 B | `run_container_slot`이 트랙 A와 같은 실험 계약 제공(호스트 미러). Ledger에 명령·결과·완료·변경 기록 확인. Windows `.bat` 스냅샷 실패 수정(`read_regular`) | 개발 세션 | `container_slot.py`, `test_track_b_slot.py`, `test_snapshot_windows_modes.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 인증·도구 | 트랙 B | 인증은 ChatGPT 로그인, `web_search`·`multi_agent`는 모든 조건에서 끔(둘 다 사용자 결정). 턴 명령에 고정·테스트 확인 | 사용자 / 개발 세션 | 해당 없음 | 해당 없음 |
+| 2026-12-09 | DL-044 | B1 공개 검사 연결 | 트랙 B | 스냅샷을 새 네트워크 없는 컨테이너에서 pytest로 검사(JUnit). P01에서 통과·실패·공개 테스트 변경 거부·삭제 적용 확인. 트랙 B용 정책 버전(parser) 필요 | 개발 세션 | `container_checks.py`, `test_track_b_checks.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

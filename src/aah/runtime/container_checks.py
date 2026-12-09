@@ -1,0 +1,178 @@
+"""Track B public checks (DL-044 B1): run approved pytest selectors on a *snapshot* in a fresh,
+network-free container from the pinned task image.
+
+Same callable shape as the track A check runners: ``check(snapshot, check_id, artifact_root, *,
+deadline, turn_id) -> CheckResult``. The agent's own container is never used: the snapshot's
+changes against the base (from the Evidence Ledger artifacts) are copied into a new container,
+the public test files must be unchanged (otherwise ``NOT_RUN``/``PUBLIC_TEST_CHANGED``, as in
+track A), and pytest writes JUnit XML that is parsed into test cases.
+
+Which selectors are public is a curator decision (B2); this module only runs what it is given.
+"""
+
+from dataclasses import dataclass
+import io
+import re
+import subprocess
+import tarfile
+from time import monotonic
+from pathlib import Path
+from uuid import uuid4
+import xml.etree.ElementTree as ET
+
+from aah.domain import (
+    ApprovedCheckSpec, CheckResult, CheckStatus, ContractError, TestCaseResult, canonical_json_bytes, sha256_bytes,
+)
+from aah.workspace import WorkspaceError
+from aah.workspace.checks import PublicCheckRunner
+from aah.workspace.patch import read_manifest, read_snapshot_file
+
+from .container_exec import HARDENING, PINNED, WORKDIR
+
+PARSER = "swe-live-pytest-junit-v1"
+PROFILE = "swe-live-container-v1"
+MARKER = b"\n@@AAH-JUNIT@@\n"
+OUTPUT_LIMIT = 8 * 1024 * 1024
+PYTEST = ("python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "--junitxml=/tmp/aah/junit.xml")
+# Applies the staged snapshot (files/ and a NUL-separated deleted list), runs pytest, then prints
+# the JUnit report after a marker. The pytest exit code is the container's exit code.
+SCRIPT = ("set -e; mkdir -p /tmp/aah; tar -xf - -C /tmp/aah; cd " + WORKDIR + "; "
+          "if [ -s /tmp/aah/deleted ]; then xargs -0 rm -f -- < /tmp/aah/deleted; fi; "
+          "if [ -d /tmp/aah/files ]; then cp -a /tmp/aah/files/. " + WORKDIR + "/; fi; "
+          "set +e; \"$@\" > /tmp/aah/out.txt 2>&1; code=$?; tail -c 200000 /tmp/aah/out.txt; "
+          "printf '\\n@@AAH-JUNIT@@\\n'; cat /tmp/aah/junit.xml 2>/dev/null; exit $code")
+
+
+@dataclass(frozen=True)
+class PytestCheck:
+    check_id: str
+    kind: str  # "P-FUNC" or "P-REG"
+    selectors: tuple
+    trusted_paths: tuple  # public test files that must stay unchanged
+    timeout_ms: int = 300_000
+
+
+def _cases(xml_bytes):
+    if not xml_bytes.strip():
+        return ()
+    root = ET.fromstring(xml_bytes)
+    cases = []
+    for case in root.iter("testcase"):
+        test_id = f"{case.get('classname', '')}::{case.get('name', '')}"
+        problem = next((child for child in case if child.tag in ("failure", "error")), None)
+        skipped = next((child for child in case if child.tag == "skipped"), None)
+        if problem is not None:
+            kind = problem.get("type") or problem.tag
+            message = (problem.get("message") or "").splitlines()[0][:500] if problem.get("message") else None
+            cases.append(TestCaseResult(test_id, CheckStatus.FAIL, kind, message, None,
+                                        sha256_bytes(f"{test_id}|{kind}|{message}".encode())))
+        elif skipped is not None:
+            cases.append(TestCaseResult(test_id, CheckStatus.NOT_RUN, None, None, None, None))
+        else:
+            cases.append(TestCaseResult(test_id, CheckStatus.PASS, None, None, None, None))
+    unique = {}
+    for case in cases:
+        unique.setdefault(case.test_id, case)
+    return tuple(unique.values())
+
+
+def _stage(artifact_root, snapshot, base):
+    """Tar of changed files under files/ plus the deleted list; returns (bytes, changed, deleted)."""
+    manifest = read_manifest(artifact_root, snapshot)
+    present = {e["path"]: e for e in manifest["files"] if e["state"] == "present"}
+    changed = sorted(p for p, e in present.items() if p not in base or base[p].digest != e["sha256"])
+    deleted = sorted(p for p in base if p not in present)
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+        listing = b"".join(p.encode("utf-8") + b"\0" for p in deleted)
+        info = tarfile.TarInfo("deleted")
+        info.size = len(listing)
+        archive.addfile(info, io.BytesIO(listing))
+        for path in changed:
+            data = read_snapshot_file(artifact_root, snapshot, path)
+            info = tarfile.TarInfo("files/" + path)
+            info.size = len(data)
+            info.mode = 0o755 if present[path]["mode"] == "100755" else 0o644
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue(), changed, deleted
+
+
+def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_source=None):
+    """Build the check callable and its evidence for ``checks`` (``PytestCheck``) on ``task_image``."""
+    if not PINNED.fullmatch(task_image):
+        raise ContractError("task image must be pinned by digest")
+    if not re.fullmatch(r"[0-9a-f]{40}", base_commit):
+        raise ContractError("base commit must be a full git commit ID")
+    source = runner_source if runner_source is not None else Path(__file__).read_bytes().replace(b"\r\n", b"\n")
+    environment = {"image": task_image, "runner_sha256": sha256_bytes(source), "hardening": list(HARDENING),
+                   "network": "none", "pytest": list(PYTEST)}
+    environment_hash = sha256_bytes(canonical_json_bytes(environment))
+    by_id, specs = {}, []
+    for item in checks:
+        for path in item.trusted_paths:
+            if path not in base:
+                raise ContractError(f"trusted public test {path!r} is not in the base commit")
+        trusted = canonical_json_bytes({p: base[p].digest for p in sorted(item.trusted_paths)})
+        spec = ApprovedCheckSpec(
+            check_id=item.check_id, kind=item.kind, argv=(*PYTEST, *item.selectors), cwd=".",
+            timeout_ms=item.timeout_ms, parser_id=PARSER, required=True, check_version="1",
+            environment_profile_id=PROFILE, trusted_test_ref=sorted(item.trusted_paths)[0],
+            trusted_test_hash=sha256_bytes(trusted))
+        by_id[item.check_id] = item
+        specs.append(spec)
+
+    def check(snapshot, check_id, artifact_root, *, deadline, turn_id):
+        def execute(bound, spec, stop_at, active_turn):
+            started = monotonic()
+            item = by_id[spec.check_id]
+
+            def result(status, *, warning=None, cases=(), exit_code=None):
+                return CheckResult(
+                    str(uuid4()), spec.check_id, spec.check_definition_hash, active_turn, bound.snapshot_id, status,
+                    "TRUSTED_RUNNER" if cases else "UNVERIFIED_OBSERVATION", exit_code,
+                    int((monotonic() - started) * 1000), environment_hash, PARSER, cases, None, None,
+                    (warning,) if warning else ())
+
+            if (bound.repo_id, bound.base_commit) != (repo_id, base_commit):
+                raise ContractError("public check snapshot does not belong to this track B task")
+            name = f"aah-check-{uuid4().hex[:12]}"
+            try:
+                staged, changed, deleted = _stage(artifact_root, bound, base)
+                if set(item.trusted_paths) & (set(changed) | set(deleted)):
+                    return result(CheckStatus.NOT_RUN, warning="PUBLIC_TEST_CHANGED")
+                remaining = stop_at - monotonic()
+                if remaining <= 0:
+                    return result(CheckStatus.NOT_RUN, warning="DEADLINE_EXHAUSTED")
+                argv = ["docker", "run", "-i", "--rm", "--name", name, "--network", "none", *HARDENING,
+                        "--entrypoint", "sh", task_image, "-c", SCRIPT, "aah-check", *spec.argv]
+                try:
+                    done = subprocess.run(argv, input=staged, capture_output=True, timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    subprocess.run(["docker", "kill", name], capture_output=True)
+                    return result(CheckStatus.TIMEOUT, warning="PUBLIC_CHECK_TIMEOUT")
+                out = done.stdout[-OUTPUT_LIMIT:]
+                if MARKER not in out:
+                    return result(CheckStatus.INFRA_ERROR, warning="PUBLIC_CHECK_UNAVAILABLE", exit_code=done.returncode)
+                cases = _cases(out.rsplit(MARKER, 1)[1])
+                code = done.returncode
+                if code == 0 and cases:
+                    status = CheckStatus.PASS
+                elif code in (1, 2) and any(c.status == CheckStatus.FAIL for c in cases):
+                    status = CheckStatus.FAIL  # failing tests, or collection errors the change caused
+                elif code == 5 or not cases:
+                    return result(CheckStatus.INFRA_ERROR, warning="NO_TESTS_COLLECTED", exit_code=code)
+                else:
+                    return result(CheckStatus.INFRA_ERROR, warning="PYTEST_ERROR", exit_code=code)
+                return result(status, cases=cases, exit_code=code)
+            except (WorkspaceError, OSError, ValueError, ET.ParseError, subprocess.SubprocessError):
+                return result(CheckStatus.INFRA_ERROR, warning="PUBLIC_CHECK_UNAVAILABLE")
+            finally:
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+
+        return PublicCheckRunner(specs, environment_hash=environment_hash, execute=execute).run_approved(
+            snapshot, check_id, deadline, turn_id=turn_id)
+
+    evidence = {"environment": environment, "environment_hash": environment_hash,
+                "check_definition_hashes": {s.check_id: s.check_definition_hash for s in specs},
+                "check_ids": sorted(by_id)}
+    return check, evidence
