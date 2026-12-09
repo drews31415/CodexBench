@@ -27,6 +27,8 @@ def test_turn_command_keeps_track_a_flags_and_turns_off_the_codex_sandbox():
     fresh = turn_command(("--model", "m"))
     assert fresh[:3] == ("exec", "--model", "m") and fresh[-2:] == ("--", "-") and "--ephemeral" in fresh
     assert 'sandbox_mode="danger-full-access"' in fresh and "--ignore-user-config" in fresh
+    for command in (fresh, turn_command(("--model", "m"), session_id=str(uuid.uuid4()))):
+        assert 'web_search="disabled"' in command and "features.multi_agent=false" in command
     sid = str(uuid.uuid4())
     resumed = turn_command(("--model", "m"), session_id=sid)
     assert resumed[:2] == ("exec", "resume") and resumed[-2:] == (sid, "-") and "--ephemeral" not in resumed
@@ -46,7 +48,7 @@ def test_container_turn_reaches_the_evidence_ledger_through_the_host_mirror(tmp_
                          FixedRequirements("track-b-p01", "probe", sha256_bytes(b"probe"), "track-b", ()),
                          resolve_condition(Condition.A), "0" * 64, "research")
     seen = {}
-    with Outside(run, client, FAKE_SCRIPT=script) as outside:
+    with Outside(run, client, FAKE_SCRIPT=script, FAKE_LOG_TOOLS="1") as outside:
         plan = ContainerPlan(run, image, client, Path(os.environ["AAH_CODEX_LINUX_BIN"]),
                              egress_allow=(f"{outside.api}:8080",), egress_network=outside.network)
         config = outside.codex_args()[outside.codex_args().index("-c"):-1]
@@ -75,6 +77,10 @@ def test_container_turn_reaches_the_evidence_ledger_through_the_host_mirror(tmp_
         run_container_slot(request, plan=plan, credentials=(), work_root=tmp_path / "work",
                            artifact_root=tmp_path / "artifacts", operator=operator, experiment=experiment,
                            config=config, turn_seconds=120)
+        logs = subprocess.run(["docker", "logs", outside.api], capture_output=True, text=True).stdout.splitlines()
+    offered = [json.loads(line)["tools"] for line in logs if line.startswith("{")]
+    assert offered and all("web_search" not in tools and not any(t.startswith("multi_agent") for t in tools)
+                           and "exec_command" in tools for tools in offered)
     print(json.dumps({**{k: v for k, v in seen.items() if k != "mirror_new"}, "operator": operator}, default=str))
     assert seen["status"] == "COMPLETED" and seen["quiet"] and seen["unchanged"]
     assert set(seen["changed"]) == {"CONTRIBUTING.md", "aah_dir/new.txt", "LICENSE"} == set(seen["frozen"])

@@ -47,6 +47,9 @@ def handler(state, script):
                 body = json.loads(raw)
             except ValueError:
                 body = {}
+            if os.environ.get("FAKE_LOG_TOOLS"):
+                print(json.dumps({"path": self.path, "tools": [t.get("name") or t.get("type")
+                                                              for t in body.get("tools") or []]}), flush=True)
             with state.lock:
                 state.requests.append({"path": self.path, "body": body})
                 turn = sum(r["path"].endswith("/responses") for r in state.requests)

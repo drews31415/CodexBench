@@ -1328,6 +1328,18 @@
   - 미러는 턴이 끝날 때만 맞춘다(턴 도중 스냅샷은 없다. 트랙 A도 턴 사이에만 스냅샷한다).
   - 되돌린 파일 복원 경로는 아직 Docker 테스트로 직접 확인하지 않았다.
 
+**B1 인증 방식과 도구 설정 (2026-12-09).**
+- **인증: ChatGPT 로그인(사용자 결정, 2026-12-09).** 클라이언트 컨테이너에 일회용 `CODEX_HOME`으로 `auth.json`을 넘긴다(`ContainerRun.credentials`). 프록시 허용 목록 후보는 `chatgpt.com:443`(Codex 백엔드)과 `auth.openai.com:443`(토큰 갱신)이다. 실제 필요한 목록은 승인된 첫 Dev 실행에서 프록시 로그로 확정하고, 그 뒤 고정한다. 그 전에는 허용 목록을 넓히지 않는다.
+- **도구 확인(가짜 모델, 모델 호출 0):** 원격 환경에서 Codex가 모델에 제공하는 도구 목록.
+  - 기본: `exec_command`, `write_stdin`, `request_user_input`, `view_image`, `multi_agent_v1`, `get_goal`, `create_goal`, `update_goal`, `web_search`
+  - `-c web_search="disabled"`: `web_search`만 빠진다.
+  - `-c features.multi_agent=false`: `multi_agent_v1`만 빠진다.
+  - 둘 다: 두 도구가 빠지고 나머지는 같다.
+- **결정: 트랙 B의 A–E 모든 조건에서 둘 다 끈다(사용자 승인, 2026-12-09).** `container_slot.TOOLS_OFF`로 새 턴과 이어가기 턴 명령 모두에 고정했다. 가짜 모델 서버가 받은 모든 요청의 도구 목록에 `web_search`·`multi_agent*`이 없음을 `test_track_b_slot.py`에서 확인(트랙 B 14 passed). 근거:
+  - `web_search`는 OpenAI 서버 쪽에서 실행되므로 프록시로 막을 수 없다. 켜 두면 에이전트가 과제의 실제 upstream 수정(PR·커밋)을 검색해 볼 수 있어, SWE-bench-Live를 쓰는 이유인 오염 방지가 깨진다.
+  - `multi_agent_v1`은 하위 에이전트를 띄운다. AGENTS §3은 연구 대상 에이전트를 멀티에이전트로 바꾸지 않도록 한다.
+  - 두 설정은 모든 조건의 턴 명령에 똑같이 들어가므로 조건 간 동등성은 유지된다. 트랙 A와는 도구 구성이 달라 결과를 합치지 않는다(이미 별도 보고로 정함).
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1567,6 +1579,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 네트워크 제한 | 트랙 B | 내부 네트워크 + 허용 목록 프록시. 직접 연결 차단, 목록 밖 403, Codex 프록시 경유 확인(7 passed). Codex 부가 연결(chatgpt.com 등) 거부 관찰 | 개발 세션 | `egress_proxy.py`, `egress_checks.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 실행기 연결 | 트랙 B | `ContainerRun`: 인증 파일 전달·출력 가림, 시간 초과 종료, 남은 프로세스 종료, `/testbed` 패치 추출, 정리 확인(트랙 B 12 passed) | 개발 세션 | `container_run.py`, `test_track_b_run.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 Evidence Ledger 연결 | 트랙 B | `run_container_slot`이 트랙 A와 같은 실험 계약 제공(호스트 미러). Ledger에 명령·결과·완료·변경 기록 확인. Windows `.bat` 스냅샷 실패 수정(`read_regular`) | 개발 세션 | `container_slot.py`, `test_track_b_slot.py`, `test_snapshot_windows_modes.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | B1 인증·도구 | 트랙 B | 인증은 ChatGPT 로그인, `web_search`·`multi_agent`는 모든 조건에서 끔(둘 다 사용자 결정). 턴 명령에 고정·테스트 확인 | 사용자 / 개발 세션 | 해당 없음 | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

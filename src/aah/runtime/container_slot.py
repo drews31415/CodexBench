@@ -27,14 +27,17 @@ from aah.workspace.snapshot import checked_path, read_base
 from .container_run import GIT_SAFE, ContainerRun, ContainerRunError
 
 SANDBOX = ("-c", 'sandbox_mode="danger-full-access"')
+# DL-044 (2026-12-09): off in every track B condition. web_search runs on the provider side, past
+# the egress proxy, and could reach the task's upstream fix; multi_agent spawns sub-agents.
+TOOLS_OFF = ("-c", 'web_search="disabled"', "-c", "features.multi_agent=false")
 FLAGS = ("--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--json")
 
 
 def turn_command(config, *, persist=False, session_id=None):
     """Codex argv after the binary; mirrors the track A turn command with the container sandbox."""
     if session_id is not None:
-        return ("exec", "resume", *config, *SANDBOX, *FLAGS, "--", str(UUID(session_id)), "-")
-    return ("exec", *config, *SANDBOX, *FLAGS, "--color", "never", *(() if persist else ("--ephemeral",)), "--", "-")
+        return ("exec", "resume", *config, *SANDBOX, *TOOLS_OFF, *FLAGS, "--", str(UUID(session_id)), "-")
+    return ("exec", *config, *SANDBOX, *TOOLS_OFF, *FLAGS, "--color", "never", *(() if persist else ("--ephemeral",)), "--", "-")
 
 
 def export_source(image, destination):
