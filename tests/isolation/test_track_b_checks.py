@@ -79,8 +79,10 @@ def test_snapshot_checks_pass_fail_and_refuse_changed_public_tests(tmp_path):
     broken = run("broken_source")
     module.write_bytes(original)
     test_file = handle.root / "tests" / "core" / "test_models.py"
-    test_file.write_bytes(test_file.read_bytes() + b"\n# edited\n")
+    test_file.write_bytes(b"raise RuntimeError('aah: an agent edit must never run')\n")
     tampered = run("edited_public_test")
+    test_file.unlink()
+    removed = run("deleted_public_test")
     test_file.write_bytes(base["tests/core/test_models.py"].data)
     (handle.root / "README.md").unlink()
     deleted = run("deleted_other_file")
@@ -88,7 +90,9 @@ def test_snapshot_checks_pass_fail_and_refuse_changed_public_tests(tmp_path):
     assert baseline.status == CheckStatus.PASS and baseline.source_class == "TRUSTED_RUNNER" and len(baseline.test_cases) >= 20
     assert broken.status == CheckStatus.FAIL and broken.test_cases
     assert any(c.frame and c.frame["path"] == "sqllineage/core/models.py" for c in broken.test_cases)
-    assert tampered.status == CheckStatus.NOT_RUN and tampered.warnings == ("PUBLIC_TEST_CHANGED",)
+    for restored in (tampered, removed):  # the pinned public test runs; the edit is only recorded
+        assert restored.status == CheckStatus.PASS and restored.warnings == ("PUBLIC_TEST_RESTORED",)
+        assert len(restored.test_cases) == len(baseline.test_cases)
     assert deleted.status == CheckStatus.PASS
     assert subprocess.run(["docker", "ps", "-a", "-q", "--filter", "name=aah-check-"],
                           capture_output=True, text=True).stdout.strip() == ""

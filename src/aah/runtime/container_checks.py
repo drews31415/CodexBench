@@ -4,8 +4,9 @@ network-free container from the pinned task image.
 Same callable shape as the track A check runners: ``check(snapshot, check_id, artifact_root, *,
 deadline, turn_id) -> CheckResult``. The agent's own container is never used: the snapshot's
 changes against the base (from the Evidence Ledger artifacts) are copied into a new container,
-the public test files must be unchanged (otherwise ``NOT_RUN``/``PUBLIC_TEST_CHANGED``, as in
-track A), and pytest writes JUnit XML that is parsed into test cases.
+the public test files are always staged from the pinned base (as the track A Main runner reads its
+suites from the pinned base; an agent edit is recorded as ``PUBLIC_TEST_RESTORED``), and pytest
+writes JUnit XML that is parsed into test cases.
 
 Which selectors are public is a curator decision (B2); this module only runs what it is given.
 """
@@ -111,9 +112,14 @@ def _changes(artifact_root, snapshot, base):
     return present, changed, deleted
 
 
-def _stage(artifact_root, snapshot, base):
-    """Tar of the files changed relative to ``base`` under files/, plus the deleted list."""
+def _stage(artifact_root, snapshot, base, pinned=None):
+    """Tar of the files changed relative to ``base`` under files/, plus the deleted list.
+    ``pinned`` (``{path: base entry}``) are trusted test files: always staged with their pinned
+    bytes, whatever the snapshot holds (the track A Main rule: suites never come from the agent)."""
+    pinned = pinned or {}
     present, changed, deleted = _changes(artifact_root, snapshot, base)
+    deleted = [p for p in deleted if p not in pinned]
+    changed = sorted(set(changed) - set(pinned))
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
         listing = b"".join(p.encode("utf-8") + b"\0" for p in deleted)
@@ -126,6 +132,11 @@ def _stage(artifact_root, snapshot, base):
             info.size = len(data)
             info.mode = 0o755 if present[path]["mode"] == "100755" else 0o644
             archive.addfile(info, io.BytesIO(data))
+        for path, entry in sorted(pinned.items()):
+            info = tarfile.TarInfo("files/" + path)
+            info.size = len(entry.data)
+            info.mode = 0o755 if entry.mode == "100755" else 0o644
+            archive.addfile(info, io.BytesIO(entry.data))
     return buffer.getvalue()
 
 
@@ -162,25 +173,28 @@ def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_s
         def execute(bound, spec, stop_at, active_turn):
             started = monotonic()
             item = by_id[spec.check_id]
+            notes = []
 
             def result(status, *, warning=None, cases=(), exit_code=None):
                 return CheckResult(
                     str(uuid4()), spec.check_id, spec.check_definition_hash, active_turn, bound.snapshot_id, status,
                     "TRUSTED_RUNNER" if cases else "UNVERIFIED_OBSERVATION", exit_code,
                     int((monotonic() - started) * 1000), environment_hash, PARSER, cases, None, None,
-                    (warning,) if warning else ())
+                    tuple(notes) + ((warning,) if warning else ()))
 
             if (bound.repo_id, bound.base_commit) != (repo_id, base_commit):
                 raise ContractError("public check snapshot does not belong to this track B task")
             name = f"aah-check-{uuid4().hex[:12]}"
             try:
                 _, changed, deleted = _changes(artifact_root, bound, base)
+                # DL-044: like the track A Main runner, run the pinned public tests even when the agent
+                # edited them; the edit is recorded as a warning, not a reason to skip the check.
                 if set(item.trusted_paths) & (set(changed) | set(deleted)):
-                    return result(CheckStatus.NOT_RUN, warning="PUBLIC_TEST_CHANGED")
+                    notes.append("PUBLIC_TEST_RESTORED")
                 remaining = stop_at - monotonic()
                 if remaining <= 0:
                     return result(CheckStatus.NOT_RUN, warning="DEADLINE_EXHAUSTED")
-                staged = _stage(artifact_root, bound, image_base)
+                staged = _stage(artifact_root, bound, image_base, {p: base[p] for p in item.trusted_paths})
                 argv = ["docker", "run", "-i", "--rm", "--name", name, "--network", "none", *HARDENING,
                         "--entrypoint", "sh", task_image, "-c", SCRIPT, "aah-check", *spec.argv]
                 try:
@@ -192,6 +206,8 @@ def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_s
                 if MARKER not in out:
                     return result(CheckStatus.INFRA_ERROR, warning="PUBLIC_CHECK_UNAVAILABLE", exit_code=done.returncode)
                 def snapshot_file(path):
+                    if path in item.trusted_paths:
+                        return base[path].data
                     try:
                         return read_snapshot_file(artifact_root, bound, path)
                     except (WorkspaceError, ValueError, ContractError):
