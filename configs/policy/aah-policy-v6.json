@@ -1,0 +1,1 @@
+{"completion_rule":"exec_turn_end","decision_ids":["DL-032","DL-033","DL-034","DL-036","DL-040","DL-043","DL-044"],"graph_rules":"symbol-v1","public_check_parser":"swe-live-pytest-junit-v1","restrict_to_allowed_paths":true,"schema_version":"1.3","t2_min_duplicates":4,"unittest_classes":true,"version_id":"aah-policy-v6"}

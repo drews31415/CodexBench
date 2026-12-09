@@ -18,16 +18,23 @@ from test_track_b_run import DOCKER
 
 JUNIT = b"""<?xml version="1.0"?><testsuites><testsuite>
 <testcase classname="tests.core.test_models" name="test_ok"/>
-<testcase classname="tests.core.test_models" name="test_bad"><failure message="AssertionError: 1 != 2&#10;more" type="AssertionError">tb</failure></testcase>
+<testcase classname="tests.core.test_models" name="test_bad"><failure message="AssertionError: 1 != 2&#10;more" type="AssertionError">tests/core/test_models.py:3: in test_bad
+    f()
+/testbed/pkg/mod.py:2: in f
+    assert 1 == 2
+/usr/lib/python3/x.py:9: in g
+E   AssertionError</failure></testcase>
 <testcase classname="tests.core.test_models" name="test_skip"><skipped message="x"/></testcase>
 </testsuite></testsuites>"""
 
 
 def test_junit_cases_map_to_pass_fail_and_not_run():
-    cases = {c.test_id.rsplit("::", 1)[1]: c for c in _cases(JUNIT)}
+    files = {"tests/core/test_models.py": b"a\nb\nc\n", "pkg/mod.py": b"x\ny\n"}
+    cases = {c.test_id.rsplit("::", 1)[1]: c for c in _cases(JUNIT, "c1", files.get)}
     assert cases["test_ok"].status == CheckStatus.PASS
     assert cases["test_bad"].status == CheckStatus.FAIL and cases["test_bad"].error_type == "AssertionError"
     assert cases["test_bad"].message == "AssertionError: 1 != 2" and cases["test_bad"].fingerprint
+    assert cases["test_bad"].frame == {"path": "pkg/mod.py", "line": 2}  # deepest frame inside the snapshot
     assert cases["test_skip"].status == CheckStatus.NOT_RUN
     assert _cases(b"  ") == ()
 
@@ -61,6 +68,7 @@ def test_snapshot_checks_pass_fail_and_refuse_changed_public_tests(tmp_path):
         snapshot = manager.snapshot(handle)
         result = check(snapshot, "p01-core", manager.artifact_root, deadline=monotonic() + 300, turn_id=None)
         observed[label] = {"status": result.status, "cases": len(result.test_cases), "warnings": result.warnings,
+                           "frames": sorted({json.dumps(dict(c.frame)) for c in result.test_cases if c.frame})[:3],
                            "failed": sorted(c.test_id for c in result.test_cases if c.status == CheckStatus.FAIL)[:3]}
         return result
 
@@ -79,6 +87,7 @@ def test_snapshot_checks_pass_fail_and_refuse_changed_public_tests(tmp_path):
     print(json.dumps({"observed": observed, "environment_hash": evidence["environment_hash"]}, default=str))
     assert baseline.status == CheckStatus.PASS and baseline.source_class == "TRUSTED_RUNNER" and len(baseline.test_cases) >= 20
     assert broken.status == CheckStatus.FAIL and broken.test_cases
+    assert any(c.frame and c.frame["path"] == "sqllineage/core/models.py" for c in broken.test_cases)
     assert tampered.status == CheckStatus.NOT_RUN and tampered.warnings == ("PUBLIC_TEST_CHANGED",)
     assert deleted.status == CheckStatus.PASS
     assert subprocess.run(["docker", "ps", "-a", "-q", "--filter", "name=aah-check-"],

@@ -1346,7 +1346,7 @@
   - 공개 테스트 파일(`trusted_paths`)이 바뀌거나 지워진 스냅샷은 실행하지 않는다(`NOT_RUN`, `PUBLIC_TEST_CHANGED`, 트랙 A와 같은 처리).
   - 상태: pytest 종료 0 → `PASS`; 1·2이고 실패 케이스 있음 → `FAIL`(수집 오류 포함); 테스트 없음 → `INFRA_ERROR`(`NO_TESTS_COLLECTED`); 시간 초과 → `TIMEOUT`(컨테이너 kill).
   - 환경 해시: 이미지 digest, 검사기 소스 해시, 권한 설정, 네트워크 없음, pytest 인자. 검사 정의 해시에 공개 테스트 파일 내용 해시를 묶는다.
-  - parser ID는 `swe-live-pytest-junit-v1`. 오케스트레이터는 검사 parser가 정책 버전의 `public_check_parser`와 같아야 한다(v5는 `main-unittest-frames-v1`). 그래서 트랙 B 실행에는 이 parser를 쓰는 **새 정책 버전**이 필요하다. 정책 버전 발급은 동결 전에 승인받는다.
+  - parser ID는 `swe-live-pytest-junit-v1`. 오케스트레이터는 검사 parser가 정책 버전의 `public_check_parser`와 같아야 한다(v5는 `main-unittest-frames-v1`). 그래서 트랙 B 실행에는 이 parser를 쓰는 **새 정책 버전**이 필요하다 → `aah-policy-v6`로 발급(아래).
 - 테스트 `tests/isolation/test_track_b_checks.py`(P01 이미지, 공개 선택자 `tests/core`, 신뢰 파일 `tests/core/test_models.py`):
   - 기준 스냅샷 → `PASS`(25 케이스, `TRUSTED_RUNNER`)
   - 소스 모듈을 일부러 망가뜨림 → `FAIL`(수집 오류 7건)
@@ -1354,6 +1354,13 @@
   - 다른 파일(`README.md`) 삭제 → `PASS`(삭제가 적용된 상태로 실행)
   - 검사 컨테이너는 남지 않음.
 - **남은 것:** 과제별 공개 선택자와 신뢰 파일 선정은 B2(큐레이터)가 한다. 이 모듈은 받은 선택자만 실행한다. 숨은 테스트·정답 패치에는 접근하지 않는다.
+
+**B1 트랙 B 정책 버전 `aah-policy-v6` 발급 (2026-12-09, 사용자 승인).**
+- `configs/policy/aah-policy-v6.json`(SHA-256 `2af2105c12eff649677daaf9dc5f62baa938f14ddda5da35f49fba177e6d9f97`, schema 1.3). v5(`f9532d91…`, 바이트 그대로)와 다른 점은 셋뿐이다: `version_id`, `public_check_parser`(`main-unittest-frames-v1` → `swe-live-pytest-junit-v1`), `decision_ids`에 `DL-044` 추가. T2 기준, 완료 규칙, 그래프 규칙(`symbol-v1`), 허용 경로 제한, unittest 클래스 색인은 v5와 같다. 스키마·코드 변경 없음.
+- v6는 트랙 B 전용이다. 트랙 A(Windows, unittest frames 검사기)에서는 계속 v5를 쓴다.
+- **검사기 보완(같은 날):** 트랙 A parser는 실패마다 저장소 안 가장 깊은 traceback 위치(`path`, `line`)를 기록하고, 그래프는 이를 `FAILS_AT` 연결에 쓴다. 처음 만든 pytest 검사기는 이 위치를 비워 두어, 트랙 B에서 그래프가 실패 위치를 받지 못할 뻔했다. `--tb=short` traceback에서 프레임을 뽑아 트랙 A와 같은 규칙(스냅샷에 있는 파일, 줄 범위 안, 가장 깊은 것)으로 `frame`을 채우고, fingerprint도 트랙 A처럼 `(check_id, test_id, 오류 유형, 메시지, frame)`으로 만든다. P01에서 일부러 망가뜨린 줄 `sqllineage/core/models.py:240`이 frame으로 기록됨을 확인했다.
+- 테스트: `tests/unit/test_policy_v6.py`(v5·v6 해시 고정, 차이가 위 셋뿐인지), `test_track_b_checks.py`(frame 추출 단위 검사와 P01 Docker 검사).
+- 동결 전 확인 필요: 트랙 B 실험 manifest에 v6 경로·해시를 고정한다.
 
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
@@ -1596,6 +1603,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B1 Evidence Ledger 연결 | 트랙 B | `run_container_slot`이 트랙 A와 같은 실험 계약 제공(호스트 미러). Ledger에 명령·결과·완료·변경 기록 확인. Windows `.bat` 스냅샷 실패 수정(`read_regular`) | 개발 세션 | `container_slot.py`, `test_track_b_slot.py`, `test_snapshot_windows_modes.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 인증·도구 | 트랙 B | 인증은 ChatGPT 로그인, `web_search`·`multi_agent`는 모든 조건에서 끔(둘 다 사용자 결정). 턴 명령에 고정·테스트 확인 | 사용자 / 개발 세션 | 해당 없음 | 해당 없음 |
 | 2026-12-09 | DL-044 | B1 공개 검사 연결 | 트랙 B | 스냅샷을 새 네트워크 없는 컨테이너에서 pytest로 검사(JUnit). P01에서 통과·실패·공개 테스트 변경 거부·삭제 적용 확인. 트랙 B용 정책 버전(parser) 필요 | 개발 세션 | `container_checks.py`, `test_track_b_checks.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | `aah-policy-v6` 발급 | 트랙 B | v5와 parser(`swe-live-pytest-junit-v1`)·식별자·결정 ID만 다름(`2af2105c…`). pytest 검사기에 traceback frame 추가(트랙 A 규칙) | 사용자 승인 / 개발 세션 | `aah-policy-v6.json`, `test_policy_v6.py` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

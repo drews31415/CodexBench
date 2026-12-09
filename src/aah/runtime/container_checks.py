@@ -33,7 +33,9 @@ PARSER = "swe-live-pytest-junit-v1"
 PROFILE = "swe-live-container-v1"
 MARKER = b"\n@@AAH-JUNIT@@\n"
 OUTPUT_LIMIT = 8 * 1024 * 1024
-PYTEST = ("python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "--junitxml=/tmp/aah/junit.xml")
+PYTEST = ("python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "--tb=short", "--junitxml=/tmp/aah/junit.xml")
+# A "--tb=short" traceback line naming a frame: "path.py:LINE: in func" or "path.py:LINE: Error".
+FRAME = re.compile(r"^(\S[^:\n]*\.py):(\d+): ", re.MULTILINE)
 # Applies the staged snapshot (files/ and a NUL-separated deleted list), runs pytest, then prints
 # the JUnit report after a marker. The pytest exit code is the container's exit code.
 SCRIPT = ("set -e; mkdir -p /tmp/aah; tar -xf - -C /tmp/aah; cd " + WORKDIR + "; "
@@ -52,7 +54,30 @@ class PytestCheck:
     timeout_ms: int = 300_000
 
 
-def _cases(xml_bytes):
+def frames(text):
+    """``(path, line)`` frames of a short traceback, outermost first; ``/testbed/`` stripped."""
+    out = []
+    for match in FRAME.finditer(text or ""):
+        path = match.group(1)
+        if path.startswith(WORKDIR + "/"):
+            path = path[len(WORKDIR) + 1:]
+        out.append((path, int(match.group(2))))
+    return out
+
+
+def stable_frame(found, snapshot_file):
+    """Deepest frame inside the snapshot with the line in range (the track A rule); else None.
+    ``snapshot_file(path)`` returns the snapshot's bytes or None."""
+    for path, line in reversed(found):
+        if path.startswith("/") or ".." in path.split("/"):
+            continue
+        body = snapshot_file(path)
+        if body is not None and 1 <= line <= len(body.splitlines()):
+            return {"path": path, "line": line}
+    return None
+
+
+def _cases(xml_bytes, check_id="", snapshot_file=lambda path: None):
     if not xml_bytes.strip():
         return ()
     root = ET.fromstring(xml_bytes)
@@ -64,8 +89,9 @@ def _cases(xml_bytes):
         if problem is not None:
             kind = problem.get("type") or problem.tag
             message = (problem.get("message") or "").splitlines()[0][:500] if problem.get("message") else None
-            cases.append(TestCaseResult(test_id, CheckStatus.FAIL, kind, message, None,
-                                        sha256_bytes(f"{test_id}|{kind}|{message}".encode())))
+            frame = stable_frame(frames(problem.text), snapshot_file)
+            fingerprint = sha256_bytes(canonical_json_bytes((check_id, test_id, kind, message, frame)))
+            cases.append(TestCaseResult(test_id, CheckStatus.FAIL, kind, message, frame, fingerprint))
         elif skipped is not None:
             cases.append(TestCaseResult(test_id, CheckStatus.NOT_RUN, None, None, None, None))
         else:
@@ -153,7 +179,13 @@ def container_checks(task_image, base, checks, *, repo_id, base_commit, runner_s
                 out = done.stdout[-OUTPUT_LIMIT:]
                 if MARKER not in out:
                     return result(CheckStatus.INFRA_ERROR, warning="PUBLIC_CHECK_UNAVAILABLE", exit_code=done.returncode)
-                cases = _cases(out.rsplit(MARKER, 1)[1])
+                def snapshot_file(path):
+                    try:
+                        return read_snapshot_file(artifact_root, bound, path)
+                    except (WorkspaceError, ValueError, ContractError):
+                        return None
+
+                cases = _cases(out.rsplit(MARKER, 1)[1], spec.check_id, snapshot_file)
                 code = done.returncode
                 if code == 0 and cases:
                     status = CheckStatus.PASS
