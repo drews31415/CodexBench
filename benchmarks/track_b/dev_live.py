@@ -1,4 +1,4 @@
-"""Track B Dev run (DL-044): one condition A or E slot on SWELIVE-P01 through the container path.
+"""Track B Dev run (DL-044): one condition A or E slot on one track B task (default SWELIVE-P01) through the container path.
 
     python -m benchmarks.track_b.dev_live preflight --codex-linux <path> [--condition E]
     python -m benchmarks.track_b.dev_live execute   --codex-linux <path> [--condition E] --plan <plan sha256>
@@ -39,11 +39,20 @@ from benchmarks.smoke import live_dev01, s4
 from benchmarks.track_b import public
 
 ROOT = public.ROOT
-RESULTS = ROOT / "results" / "track-b-dev"
-EXPERIMENT_ID = "aah-track-b-dev-v1"
 TASK = "SWELIVE-P01"
-# condition: (limits, recovery cap). E follows the pilot recovery cap of 2 (AGENTS.md §5.5).
-CONDITIONS = {"A": (Limits(900_000, 1, 0, 100, 15_000), 0), "E": (Limits(1_800_000, 3, 2, 100, 15_000), 2)}
+
+
+def _limits(a_wall_ms):
+    """condition -> (limits, recovery cap); B–E follow the pilot recovery cap of 2 (AGENTS.md §5.5)."""
+    return {c: ((Limits(a_wall_ms, 1, 0, 100, 15_000), 0) if c == "A" else (Limits(1_800_000, 3, 2, 100, 15_000), 2))
+            for c in "ABCDE"}
+
+
+# experiment -> (experiment ID, results directory, condition limits). Main (DL-045): every condition
+# has the same 30-minute wall budget and one initial turn; Dev keeps A at 15 minutes.
+EXPERIMENTS = {"dev": ("aah-track-b-dev-v1", ROOT / "results" / "track-b-dev", _limits(900_000)),
+               "main": ("aah-track-b-main-v1", ROOT / "results" / "track-b-main", _limits(1_800_000))}
+CONDITIONS = EXPERIMENTS["dev"][2]
 POLICY = ROOT / "configs/policy/aah-policy-v6.json"
 POLICY_SHA256 = "2af2105c12eff649677daaf9dc5f62baa938f14ddda5da35f49fba177e6d9f97"
 CLIENT_IMAGE = "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
@@ -105,10 +114,11 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def plan_record(codex_linux, condition):
-    limits, recovery_cap = CONDITIONS[condition]
+def plan_record(codex_linux, condition, task_id=TASK, experiment="dev"):
+    experiment_id, _, conditions = EXPERIMENTS[experiment]
+    limits, recovery_cap = conditions[condition]
     """Everything the run depends on; its hash is what the user approves."""
-    task = public.load(TASK)
+    task = public.load(task_id)
     policy, policy_hash = load_policy_version(POLICY)
     if policy_hash != POLICY_SHA256 or policy.public_check_parser != "swe-live-pytest-junit-v1":
         raise ContractError("policy v6 differs from the issued file")
@@ -118,12 +128,12 @@ def plan_record(codex_linux, condition):
         raise ContractError("codex-code-mode-host next to the Linux Codex binary differs from the 0.166.0 build")
     if sha256_file(code_mode_host(codex_linux, "rg")) != RIPGREP_SHA256:
         raise ContractError("rg next to the Linux Codex binary differs from the 0.166.0 package")
-    issue = public.issue(TASK)
+    issue = public.issue(task_id)
     request_text = REQUEST.format(issue=issue)
     code = {p.relative_to(ROOT).as_posix(): sha256_bytes(p.read_bytes().replace(b"\r\n", b"\n"))
             for base in ("src/aah", "benchmarks/track_b", "benchmarks/smoke", "benchmarks/main_public")
             for p in sorted((ROOT / base).rglob("*.py"))}
-    return {"schema_version": "1.0", "experiment_id": EXPERIMENT_ID, "task": TASK, "condition": condition,
+    return {"schema_version": "1.0", "experiment_id": experiment_id, "task": task_id, "condition": condition,
             "recovery_cap": recovery_cap,
             "task_image": task.image, "client_image": CLIENT_IMAGE, "codex_linux_sha256": CODEX_LINUX_SHA256,
             "code_mode_host_sha256": CODE_MODE_HOST_SHA256, "ripgrep_sha256": RIPGREP_SHA256,
@@ -137,9 +147,11 @@ def plan_record(codex_linux, condition):
             "code_sha256": sha256_bytes(canonical_json_bytes(code))}, request_text
 
 
-def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None):
-    plan, request_text = plan_record(codex_linux, condition)
-    limits, recovery_cap = CONDITIONS[condition]
+def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None, task_id=TASK, experiment="dev",
+        reraise=True):
+    plan, request_text = plan_record(codex_linux, condition, task_id, experiment)
+    EXPERIMENT_ID, RESULTS, conditions = EXPERIMENTS[experiment]
+    limits, recovery_cap = conditions[condition]
     digest = sha256_bytes(canonical_json_bytes(plan))
     if mode == "execute":
         if plan_hash != digest:
@@ -152,11 +164,11 @@ def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None):
         auth = Path(credentials)
         if not auth.is_file() or auth.name != "auth.json":
             raise ContractError("execute needs the Codex auth.json of the ChatGPT login")
-    task = public.load(TASK)
+    task = public.load(task_id)
     run_id = str(uuid4())
     out = RESULTS / f"{mode}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{run_id[:8]}"
     store = RunStore(out / run_id, run_id)
-    operator = {"schema_version": "1.0", "mode": mode, "run_id": run_id, "plan": plan, "plan_sha256": digest,
+    operator = {"schema_version": "1.0", "mode": mode, "run_id": run_id, "output_dir": out.relative_to(ROOT).as_posix(), "plan": plan, "plan_sha256": digest,
                 "launch_attempts": 0, "status": "BLOCKED",
                 "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
     work = Path(tempfile.mkdtemp(prefix="aah-trackb-dev-"))
@@ -166,15 +178,15 @@ def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None):
         upstream = export_source(task.image, source)
         found = public.environment(task)
         environment, commit = host_overlay(source, upstream, task.overlay, found)
-        allowed = public.allowed_paths(TASK, source, commit)
+        allowed = public.allowed_paths(task_id, source, commit)
         operator.update(upstream_commit=upstream, public_commit=commit, allowed_paths=len(allowed))
         policy, _ = load_policy_version(POLICY)
-        fixed = FixedRequirements(TASK, request_text, sha256_bytes(request_text.encode("utf-8")), "track-b-container",
+        fixed = FixedRequirements(task_id, request_text, sha256_bytes(request_text.encode("utf-8")), "track-b-container",
                                   tuple(c.check_id for c in task.checks))
-        request = RunRequest(run_id, TASK, EXPERIMENT_ID, RepositoryRef(TASK.lower(), source, commit), fixed,
+        request = RunRequest(run_id, task_id, EXPERIMENT_ID, RepositoryRef(task_id.lower(), source, commit), fixed,
                              resolve_condition(Condition(condition)), digest, "research")
         check, evidence = container_checks(task.image, read_base(source, commit), task.checks,
-                                           repo_id=TASK.lower(), base_commit=commit,
+                                           repo_id=task_id.lower(), base_commit=commit,
                                            image_base=read_base(source, environment))
         operator["check_environment_hash"] = evidence["environment_hash"]
         name = f"d{run_id.replace('-', '')[:10]}"
@@ -195,8 +207,8 @@ def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None):
         def experiment(manager, handle, dispatch, unchanged):
             runtime = MainRuntime(request, handle, store.root, s4.LIVE_CONFIG, dispatch, live_dev01._event_summary,
                                   live_dev01.EVENT_TYPES, unchanged, experiment_id=EXPERIMENT_ID, recovery_cap=recovery_cap,
-                                  task_ids=frozenset({TASK}))
-            print("TRACK_B_DEV_START", mode, TASK, condition, flush=True)
+                                  task_ids=frozenset({task_id}))
+            print("TRACK_B_DEV_START", mode, task_id, condition, flush=True)
             result = run_prepared_experiment(request, runtime=runtime, config=s4.LIVE_CONFIG, manager=manager,
                                              handle=handle, store=store, limits=limits, check=check,
                                              supplement_cap=SUPPLEMENT_CAP, baseline_checks=True,
@@ -222,7 +234,8 @@ def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None):
                                   and operator.get("stop_reason") not in REVIEW_STOPS else "REVIEW_REQUIRED")
     except Exception as error:
         operator["error"] = f"{type(error).__name__}: {error}"
-        raise
+        if reraise:
+            raise
     finally:
         if outside is not None:
             outside.stop()
@@ -257,15 +270,21 @@ def main(argv=None):
     parser.add_argument("mode", choices=("plan", "preflight", "execute"))
     parser.add_argument("--codex-linux", type=Path, required=True)
     parser.add_argument("--condition", choices=sorted(CONDITIONS), default="A")
+    parser.add_argument("--task", choices=public.candidate_ids(), default=TASK)
+    parser.add_argument("--experiment", choices=sorted(EXPERIMENTS), default="dev",
+                        help="main runs go through benchmarks.track_b.main, which checks the freeze")
     parser.add_argument("--plan", help="execute: the plan SHA-256 printed by preflight")
     parser.add_argument("--auth", type=Path, default=Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "auth.json")
     args = parser.parse_args(argv)
     if args.mode == "plan":
-        plan, _ = plan_record(args.codex_linux, args.condition)
+        plan, _ = plan_record(args.codex_linux, args.condition, args.task, args.experiment)
         print(json.dumps(plan, indent=2))
         print("PLAN_SHA256", sha256_bytes(canonical_json_bytes(plan)))
         return 0
-    operator = run(args.mode, args.codex_linux, args.condition, args.plan, args.auth if args.mode == "execute" else None)
+    if args.experiment == "main" and args.mode == "execute":
+        parser.error("Main slots run only through benchmarks.track_b.main execute")
+    operator = run(args.mode, args.codex_linux, args.condition, args.plan, args.auth if args.mode == "execute" else None,
+                   args.task, args.experiment)
     return 0 if operator["status"] in ("MODEL_FREE_VERIFIED", "LIVE_RUN_RECORDED") else 1
 
 
