@@ -99,3 +99,27 @@ def test_public_base_matches_and_repro_fails_while_regression_passes(tmp_path, c
     assert repro.status == CheckStatus.FAIL and repro.test_cases  # the public failure B2 was made for
     assert regression.status == CheckStatus.PASS and regression.test_cases
     assert manager.cleanup(handle).confirmed
+
+
+def test_allowed_paths_rule_excludes_tests():
+    for path in ("conans/test/x.py", "sqllineage/tests/a.py", "pkg/test_a.py", "pkg/a_test.py", "pkg/conftest.py"):
+        assert public.is_test(path)
+    for path in ("sqllineage/core/parser.py", "conan/api/model.py", "sphinx/testing_util.py"):
+        assert not public.is_test(path)
+
+
+def test_issue_export_must_match_its_record(tmp_path, monkeypatch):
+    import hashlib
+    monkeypatch.setattr(public, "PUBLIC", tmp_path)
+    text = "Title\n\nBody with ünïcode\n"
+    good = {"candidate_id": "SWELIVE-P01", "dataset_revision": public.DATASET_REVISION, "problem_statement": text,
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+    path = tmp_path / "SWELIVE-P01.issue.json"
+    with pytest.raises(public.ContractError):
+        public.issue("SWELIVE-P01")  # missing
+    path.write_text(json.dumps(good, ensure_ascii=False), encoding="utf-8")
+    assert public.issue("SWELIVE-P01") == text
+    for bad in ({**good, "sha256": "0" * 64}, {**good, "patch": "x"}, {**good, "dataset_revision": "x"}):
+        path.write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(public.ContractError):
+            public.issue("SWELIVE-P01")

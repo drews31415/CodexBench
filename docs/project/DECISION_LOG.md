@@ -1370,6 +1370,8 @@
 
 **B2 P02 제외·P06 환경 커밋 (2026-12-09, 사용자 결정).** P02는 트랙 B에서 뺀다(`benchmarks/track_b/public.py`의 `EXCLUDED`, 공통 스냅숏의 링크 거절은 그대로 둔다). 트랙 B 과제는 8개(P01·P03–P09)다. P06은 이미지의 미커밋 수정을 "환경 커밋"으로 흡수한다. `container_overlay`가 기준 커밋 위에 환경 커밋, 그 위에 공개 테스트 커밋을 쌓는다. 환경 파일은 이미지에서 읽고(`image_environment`: 추적 파일 수정만 허용, 그 밖의 미커밋 상태는 거절), `public.py`의 `ENVIRONMENT`에 고정한 git blob ID(P06 `setup.py` `1c344fe7…`, SHA-256 `60ca1443…`)와 대조한다. 고정값이 없는 이미지는 깨끗해야 한다. 컨테이너에서는 환경 파일을 쓰지 않고 바이트가 같은지만 확인한다. 이미지가 그 상태로 설치돼 있어 채점 환경과도 맞고, 에이전트 패치에는 들어가지 않는다. 검사 스테이징 기준은 환경 커밋이다. 검증(Docker): 8개 모두 호스트·컨테이너 공개 기준 커밋이 같고, 재현 검사 FAIL·회귀 검사 PASS(P06 회귀 9건).
 
+**Dev 실행 준비 (2026-12-09, 사용자 결정 포함).** `benchmarks/track_b/dev_live.py`: P01·조건 A·1턴. 실행 순서는 `plan`(계획 출력), `preflight`(모델 호출 없음, 가짜 모델 API, 자격 증명 없음), `execute`(실제 Codex·ChatGPT 로그인)다. `execute`는 `--plan`이 현재 계획 해시이고 같은 계획의 `MODEL_FREE_VERIFIED` 사전 점검이 기록돼 있을 때만 시작한다. 계획 해시에는 과제·이미지·클라이언트 이미지 digest·Linux Codex 바이너리 해시·정책 v6·모델 설정·허용 목록·요청 해시·한도·코드 해시가 들어간다. 사용자 결정: (1) v6의 허용 경로는 과제마다 패키지 폴더의 추적된 비테스트 `.py` 전체(`public.PACKAGES`, 저장소 구조만으로 정하고 모든 조건에 같다; P01 45개). (2) 첫 Dev 실행은 조건 A 1회. 사용자 요청은 고정 한 줄 뒤에 데이터셋 `problem_statement`를 그대로 붙인다. 이슈 본문은 데이터셋 행에 정답 필드가 같이 있어 개발 세션이 직접 읽지 않고, 큐레이터가 `public/<id>.issue.json`으로 내보낸다(`TRACKB_B2_ISSUE_EXPORT.md`). 실행기 추가: 종료 전 외부 접속 프록시 판정(host·port·verdict)을 `operator.egress`에, 복사한 자격 증명 파일이 실행 중 바뀌었는지(해시 비교만)를 `credentials_refreshed`에 남긴다. 바뀐 사본은 호스트에 되돌려 쓰지 않는다. 검증: 임시 이슈 문구로 돌린 사전 점검이 `MODEL_FREE_VERIFIED`였다(기준 검사, 1턴, `COMPLETED`, 공개 검사 FAIL, 패치 고정, 정리 확인). 가짜 모델 경로에서도 Codex가 `chatgpt.com:443`·`ab.chatgpt.com:443`·`api.github.com:443`에 접속을 시도했고 모두 거절됐다. 실제 실행의 허용 목록 후보는 그대로 둔다(`chatgpt.com:443`, `auth.openai.com:443`).
+
 **바로 다음 작업 (승인 시).** B0(디스크) 확인과 B1 실행 경로 조사. 둘 다 모델 호출이 없다. Docker 정리·이전은 사용자가 대상 목록을 확인하고 승인한 뒤에만 한다.
 
 **Approval / 승인.** 2026-12-09 운영자가 RH·GR·CE를 겸임해 승인했다. 증빙은 개발 세션 대화의 발언("승인, B0·B1 시작")이다. 승인 범위는 B0·B1(모델 호출 0)이며, B2 이후와 모든 모델 호출은 별도 승인이 필요하다.
@@ -1616,6 +1618,7 @@ flowchart TD
 | 2026-12-09 | DL-044 | B2 공개 검사 연결 | 트랙 B | 큐레이터 공개 기록 9건 검증·공개 기준 커밋(호스트=컨테이너)·재현/회귀 검사 등록, P01 Docker 확인 | 개발 세션 | `container_overlay.py`, `benchmarks/track_b/public.py`, `test_track_b_public.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B2 Docker 확인 | 트랙 B | 7/9 통과, Python 3.6 리스너 수정, P02(심볼릭 링크)·P06(이미지 환경 수정) 미결 | 개발 세션 | `unix_listen.py`, `test_track_b_public.py` | 해당 없음 |
 | 2026-12-09 | DL-044 | B2 P02 제외·P06 환경 커밋 | 트랙 B | 과제 8개로 확정, 이미지 미커밋 수정을 고정된 환경 커밋으로 흡수, 8/8 Docker 확인 | 사용자 | `container_overlay.py`, `public.py` | 해당 없음 |
+| 2026-12-09 | DL-044 | Dev 실행 준비 | 트랙 B | P01·A 1턴 실행기(plan/preflight/execute), 허용 경로 규칙, 이슈 본문 큐레이터 내보내기, 프록시 판정·자격 증명 갱신 기록 | 사용자·개발 세션 | `dev_live.py`, `TRACKB_B2_ISSUE_EXPORT.md` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

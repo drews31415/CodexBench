@@ -156,6 +156,10 @@ def run_container_slot(request, *, plan, credentials, work_root, artifact_root, 
     finally:
         operator["credential_leak"] = container.credential_leak
         operator["container_cleanup_confirmed"] = container.close()
+        operator["credentials_refreshed"] = container.credentials_refreshed
+        # Host:port and verdict only; the proxy never sees request paths or bodies (CONNECT).
+        operator["egress"] = sorted({(e.get("host"), e.get("port"), e.get("verdict")): None
+                                     for e in container.egress_log})
         if manager_quiet:
             operator["workspace_cleaned"] = manager.cleanup(handle).confirmed
         else:

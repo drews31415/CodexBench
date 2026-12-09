@@ -11,6 +11,7 @@ and flagged. The directory is deleted on close.
 """
 
 from dataclasses import dataclass, field
+import hashlib
 import json
 import os
 import re
@@ -52,6 +53,14 @@ for p in os.listdir("/proc"):
     if state[0] != "Z" and int(state[1]) != me:
         print(p, cmd[:200])
 """
+
+
+def _json_line(line):
+    try:
+        value = json.loads(line)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
 
 
 class ContainerRunError(RuntimeError):
@@ -103,6 +112,11 @@ class ContainerRun:
     overlay: tuple | None = None
     credential_leak: bool = False
     dispatches: list = field(default_factory=list)
+    egress_log: list = field(default_factory=list)
+    # True when Codex rewrote a copied credential file (e.g. a token refresh); the copy is discarded,
+    # so the host login may need renewing. Only hashes are compared, never contents.
+    credentials_refreshed: bool = False
+    _credential_hashes: dict = field(default_factory=dict)
     _home: Path | None = None
     _secrets: frozenset = frozenset()
     _started: bool = False
@@ -129,6 +143,7 @@ class ContainerRun:
                 target = self._home / source.name
                 shutil.copyfile(source, target)
                 os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+                self._credential_hashes[source.name] = hashlib.sha256(target.read_bytes()).hexdigest()
             self._secrets = secret_values(self._home / Path(p).name for p in self.credentials)
             self._docker(*self.plan.volume_argv()[1:])
             for argv in self.plan.egress_argv():
@@ -218,10 +233,20 @@ class ContainerRun:
         return data
 
     def close(self):
-        """Remove containers, network, volume and the credential directory; True if confirmed."""
+        """Remove containers, network, volume and the credential directory; True if confirmed.
+        With egress, the proxy's decisions (host, port, verdict per request) are kept in
+        ``egress_log`` first."""
+        if self.plan.egress_allow and self._exists(self.plan.proxy_name):
+            logs = subprocess.run(["docker", "logs", self.plan.proxy_name], capture_output=True, timeout=60)
+            self.egress_log = [entry for entry in (_json_line(line) for line in logs.stdout.splitlines())
+                               if entry is not None and "verdict" in entry]
         for argv in self.plan.cleanup_argv():
             subprocess.run(argv, capture_output=True, timeout=60)
         if self._home is not None:
+            for name, digest in self._credential_hashes.items():
+                copy = self._home / name
+                if not copy.is_file() or hashlib.sha256(copy.read_bytes()).hexdigest() != digest:
+                    self.credentials_refreshed = True
             shutil.rmtree(self._home, ignore_errors=True)
         names = [n for n in (self.plan.client_name, self.plan.executor_name, self.plan.proxy_name) if self._exists(n)]
         nets = subprocess.run(["docker", "network", "ls", "-q", "--filter", f"name={self.plan.internal_network}"],

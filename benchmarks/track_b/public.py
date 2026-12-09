@@ -8,7 +8,8 @@ commit, image digest, dataset revision), its own file hash and the instructions 
 from dataclasses import dataclass
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import subprocess
 
 from aah.domain import ContractError
 from aah.runtime.container_checks import PytestCheck
@@ -28,6 +29,14 @@ EXCLUDED = {"SWELIVE-P02": "base tree has tracked symlinks; the common workspace
 # They become the environment commit under the public tests (container_overlay). Any other image
 # must be clean.
 ENVIRONMENT = {"SWELIVE-P06": {"setup.py": "1c344fe7e3a319139ec357fadeede63bf3c4959f"}}
+# Allowed change paths (policy v6 ``restrict_to_allowed_paths``; user decision 2026-12-09): every
+# tracked non-test ``.py`` file under the repository's package folders at the public base. Taken from
+# the repository layout only, never from a fix, and the same for every condition.
+PACKAGES = {"reata/sqllineage": ("sqllineage",), "sphinx-doc/sphinx": ("sphinx",),
+            "geopandas/geopandas": ("geopandas",), "conan-io/conan": ("conan", "conans")}
+TEST_DIRS = {"test", "tests", "testing"}
+# The task's user request (the issue text) is a curator export: ``b2_public/<id>.issue.json``
+# holds only the dataset's ``problem_statement`` with its SHA-256 and the dataset revision.
 
 
 @dataclass(frozen=True)
@@ -72,6 +81,39 @@ def load(candidate_id):
 
 def candidate_ids():
     return sorted(p.stem for p in PUBLIC.glob("SWELIVE-*.json") if p.stem not in EXCLUDED)
+
+
+def is_test(path):
+    pure = PurePosixPath(path)
+    name = pure.name
+    return (bool(TEST_DIRS & set(pure.parts[:-1])) or name.startswith("test_") or name.endswith("_test.py")
+            or name == "conftest.py")
+
+
+def allowed_paths(candidate_id, source, commit):
+    roots = PACKAGES[registry()[candidate_id]["repo_id"]]
+    listing = subprocess.run(["git", "-c", "safe.directory=*", "--git-dir", str(Path(source) / ".git"), "ls-tree",
+                              "-r", "--name-only", "-z", commit, "--", *roots], capture_output=True, check=True,
+                             timeout=120).stdout.decode("utf-8").split("\0")
+    paths = tuple(sorted(p for p in listing if p.endswith(".py") and not is_test(p)))
+    if not paths:
+        raise ContractError(f"{candidate_id}: no allowed change paths under {roots}")
+    return paths
+
+
+def issue(candidate_id):
+    """The dataset ``problem_statement`` exported by the curator, checked against its record."""
+    path = PUBLIC / f"{candidate_id}.issue.json"
+    if not path.is_file():
+        raise ContractError(f"{candidate_id}: the curator's issue export ({path.name}) is missing")
+    record = json.loads(path.read_bytes())
+    text = record.get("problem_statement")
+    if (set(record) != {"candidate_id", "dataset_revision", "problem_statement", "sha256"}
+            or record["candidate_id"] != candidate_id or record["dataset_revision"] != DATASET_REVISION
+            or not isinstance(text, str) or not text.strip()
+            or hashlib.sha256(text.encode("utf-8")).hexdigest() != record["sha256"]):
+        raise ContractError(f"{candidate_id}: the issue export does not match its record")
+    return text
 
 
 def environment(task):
