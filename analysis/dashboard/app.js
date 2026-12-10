@@ -115,7 +115,8 @@
     if (s === "PASS") return '<span class="badge good"><span class="dot good"></span>PASS</span>';
     if (s === "FAIL") return '<span class="badge crit"><span class="dot crit"></span>FAIL</span>';
     if (s === null || s === undefined) return '<span class="badge"><span class="dot mute"></span>기록 없음</span>';
-    return '<span class="badge warn"><span class="dot warn"></span>' + esc(s) + "</span>";
+    if (/ERROR|INVALID|INFRA|REVIEW|FAILED|BLOCKED/.test(String(s))) return '<span class="badge warn"><span class="dot warn"></span>' + esc(s) + "</span>";
+    return '<span class="badge"><span class="dot mute"></span>' + esc(s) + "</span>";
   };
   const isValid = (s) => s === "VALID" || s === "VALID_EXPLORATORY";
   const isInvalid = (s) => !!s && s.indexOf("INVALID") === 0;
@@ -400,13 +401,21 @@
     return '<div class="callout warn"><strong>' + esc(STATUS_LABEL[s] || s) + ".</strong>" + tail + " " + esc(e.status_reason || "") + "</div>";
   }
 
-  function header(state, intro) {
+  function header(state, intro, opts) {
+    const o = opts || {};
     let html = notices(state);
     if (pinOk(state.release, state.exp) === false) {
       html += '<div class="callout crit"><strong>release 고정 불일치.</strong> 이 release가 고정한 데이터와 현재 데이터가 다르다. 표시 값을 신뢰하지 말고 데이터 저장소를 확인한다.</div>';
     }
+    const e = exp(state.exp);
+    if (o.compact !== false && intro && e && isJudging(e.status)) {
+      const p = e.progress || {};
+      const tip = "실행 " + p.attempted + "/" + p.planned + " 슬롯 완료 · 독립 판정 " + p.evaluated + "/" + p.planned + " 슬롯. 판정 전 슬롯은 결측으로 두고 채우지 않는다. 수치는 잠정값이다.";
+      return html + '<div class="viewhead"><div class="vh-row"><h1>' + esc(intro[0]) + '</h1><span class="pill warn" role="note" title="' + esc(tip) + '"><span class="dot warn"></span>독립 판정 진행 중 · ' +
+        esc(p.evaluated + "/" + p.planned) + '</span></div><p>' + intro[1] + "</p></div>";
+    }
     if (intro) html += '<div class="viewhead"><h1>' + esc(intro[0]) + "</h1><p>" + intro[1] + "</p></div>";
-    return html + statusBanner(exp(state.exp));
+    return html + statusBanner(e);
   }
 
   // ------------------------------------------------------------------ overview
@@ -692,7 +701,7 @@
       ["그래프 진단의 실제 사용", "라이브 그래프 진단 " + fmt(gs.calls) + "회 중 코드↔실행 교차 연결 " + fmt(gs.linked) + "회, 원인 후보 도달 " + fmt(gs.candidates) + "회, 유형별 전략 " + fmt(gs.typed) + "회. 나머지는 근거 부족으로 일반 재시도로 대체됐다."],
       ["미측정 연구 질문", "RQ2(공통 실패 체크포인트 복구율)와 RQ4(구성 요소 ablation)는 실행하지 않았다."],
     ].concat(isJudging(e.status) ? [["독립 판정 진행 중", "판정 " + fmt(p.evaluated) + "/" + fmt(p.planned) + " 슬롯. 판정 전 슬롯은 결측으로 두며, 현재 수치는 판정이 끝나면 바뀐다."]] : []);
-    return panel("주요 한계", '<div class="keylim">' + key.map(([t, d]) => '<div class="kl">' + icon("alert") + "<div><strong>" + esc(t) + "</strong><p>" + esc(d) + "</p></div></div>").join("") + "</div>" +
+    return panel("주요 한계", '<div class="keylim">' + key.map(([t, d], i) => '<div class="kl"><span class="kl-n">' + (i + 1) + "</span><div><strong>" + esc(t) + "</strong><p>" + esc(d) + "</p></div></div>").join("") + "</div>" +
       (e.derived && isNum(e.derived.public_pass_private_fail) && e.derived.public_pass_private_fail ? '<p class="small">실패 중 ' + fmt(e.derived.public_pass_private_fail) +
         "건은 공개 검사 PASS·독립 판정 FAIL이다. 공개 검사가 놓친 요구가 있었다는 뜻이며, 결과를 보고 과제를 빼지 않았다.</p>" : "") +
       fold("전체 한계와 미측정 항목", table(["항목", "상태", "근거·영향"], (C().limitations || []).map((x) => x.map(esc))) +
@@ -1470,7 +1479,7 @@
 
   const SUBS = ["", "graph", "context"];
   function replay(state) {
-    const parts = [header(state, ["Trajectory 분석", "한 실행의 궤적(trajectory)을 실제 실행 기록으로 따라간다 — 단계별 진행, 그 시점의 그래프 진단, Codex에 전달된 컨텍스트 (모델 호출 없음)."])];
+    const parts = [header(state, ["Trajectory 분석", "실행 한 건이 실제로 지나간 궤적 — 단계별 진행, 그 시점의 그래프 진단, Codex에 전달된 컨텍스트. 저장된 기록만 쓴다 (모델 호출 없음)."], { compact: true })];
     const cases = replayCases(state);
     if (!cases.length) return parts.join("") + panel("Trajectory 사례 없음", "<p>이 데이터 기준·실험에는 분석할 실행 기록이 없다.</p>");
     const pk = picks(state);
@@ -1486,44 +1495,65 @@
     const groups = [...new Set(cases.map((x) => x.group))];
     // Run picker: task / condition / repetition address one slot; changing one keeps the other two and the sub-view.
     const e = cur.exp;
-    const ct = cur.run.task_id, cc = cur.run.condition, cr = String(cur.run.repetition || "");
+    const run = cur.run;
+    const ct = run.task_id, cc = run.condition, cr = String(run.repetition || "");
     const keyOf = (task, c, rep) => { const r = e ? slotRun(e, task, c, rep) || slotRun(e, task, c, "") : null; return r ? state.exp + "|" + r.run_id : ""; };
     const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(t) + "</option>";
     const tasks = e ? Object.keys(e.tasks || {}).sort() : [ct];
-    const taskSel = '<label>과제<select data-key="case">' + tasks.map((t) => opt(keyOf(t, cc, cr), t + " · " + (((e && e.tasks[t]) || {}).repo_id || ""), t === ct)).join("") + "</select></label>";
-    const condBar = '<div class="pick"><span class="plabel">조건</span><div class="segs conds" role="group" aria-label="조건 선택">' + COND.map((c) => {
+    const taskSel = '<label class="f-task">과제<select data-key="case">' + tasks.map((t) => opt(keyOf(t, cc, cr), t + " · " + (((e && e.tasks[t]) || {}).repo_id || ""), t === ct)).join("") + "</select></label>";
+    const reps = e ? cellSlots(e, ct, cc) : [];
+    const repSel = reps.length > 1 ? '<label class="f-rep">반복<select data-key="case">' + reps.map((sl) => opt(sl.selected_run_id ? state.exp + "|" + sl.selected_run_id : "", sl.repetition + "회차 · " + (sl.evaluation_status || "판정 대기"), String(sl.repetition) === cr)).join("") + "</select></label>" : "";
+    const condBar = '<div class="f-cond"><span class="flabel" id="cond-l">조건</span><div class="segctl conds" role="group" aria-labelledby="cond-l">' + COND.map((c) => {
       const k = keyOf(ct, c, cr);
       const sl = e ? slotOf(e, ct, c, cr) : null;
       const v = sl ? (sl.evaluation_status || null) : null;
-      const mark = !sl ? "" : v === "VALID_SUCCESS" || v === "PASS" ? '<span class="vm pass">✓</span>' : v === "VALID_FAILURE" || v === "FAIL" ? '<span class="vm fail">✗</span>' : v ? '<span class="vm wait">결측</span>' : '<span class="vm wait">대기</span>';
-      const body = condChip(c) + " " + esc(COND_NAME[c]) + mark;
-      return k ? '<a class="seg' + (c === cc ? " on" : "") + '" aria-current="' + (c === cc) + '" data-cond="' + c + '" title="' + esc(COND_DESC[c] || "") + '" href="' + esc(nav(state, { tab: "replay", case: k, sub: state.sub, step: "0" })) + '">' + body + "</a>"
+      const mark = !sl ? "" : v === "VALID_SUCCESS" || v === "PASS" ? '<span class="vm pass" title="독립 판정 PASS">✓</span>' : v === "VALID_FAILURE" || v === "FAIL" ? '<span class="vm fail" title="독립 판정 FAIL">✗</span>'
+        : v ? '<span class="vm wait" title="결측">–</span>' : '<span class="vm wait" title="판정 대기">·</span>';
+      const body = condChip(c) + '<span class="sc-name">' + esc(COND_NAME[c]) + "</span>" + mark;
+      return k ? '<a class="seg' + (c === cc ? " on" : "") + '" aria-current="' + (c === cc) + '" data-cond="' + c + '" title="' + esc(COND_LABEL[c] + " — " + (COND_DESC[c] || "")) + '" href="' + esc(nav(state, { tab: "replay", case: k, sub: state.sub, step: "0" })) + '">' + body + "</a>"
         : '<span class="seg off">' + body + "</span>";
     }).join("") + "</div></div>";
-    const reps = e ? cellSlots(e, ct, cc) : [];
-    const repSel = reps.length > 1 ? '<label>반복<select data-key="case">' + reps.map((sl) => opt(sl.selected_run_id ? state.exp + "|" + sl.selected_run_id : "", sl.repetition + "회차 · " + (sl.evaluation_status || "판정 대기"), String(sl.repetition) === cr)).join("") + "</select></label>" : "";
     const finder = '<label class="finder">사례 찾기<select data-key="case">' + groups.map((g) => '<optgroup label="' + esc(g) + '">' + cases.filter((x) => x.group === g).map((x) =>
       opt(x.key, x.title, x === cur)).join("") + "</optgroup>").join("") + "</select></label>";
-    parts.push('<div class="filters runpick">' + taskSel + repSel + finder + "</div>" + condBar);
-    const subs = [["", "진행 단계", STEPS.length + "단계"], ["graph", "그래프 진단", graphIvs(cur.run).length ? graphIvs(cur.run).length + "건" : "없음"], ["context", "컨텍스트", (cur.run.context || []).length + "개 패키지"]];
-    parts.push('<nav class="segs subs" aria-label="Trajectory 보기">' + subs.map(([k, t, n]) => '<a class="seg' + (sub === k ? " on" : "") + '" aria-current="' + (sub === k ? "page" : "false") + '" data-sub="' + k + '" href="' +
-      esc(nav(state, { tab: "replay", case: cur.key, sub: k, step: k ? "" : String(step) })) + '">' + esc(t) + ' <span class="muted">' + esc(n) + "</span></a>").join("") + "</nav>");
-    const v = verdictOf(cur.run);
-    const head = '<h2 class="rp-title">' + esc(cur.title) + (cur.live ? ' <span class="livechip">라이브 실행 기록 · ' + esc(label(state.exp)) + "</span>" : "") + "</h2>" +
-      '<p class="rp-status">' + condChip(cur.run.condition) + " " + esc(COND_DESC[cur.run.condition] || "") + " · 1턴 공개 " + status(cur.run.first_turn_public) + " → 최종 공개 " + status((cur.run.report || {}).public_check_status) +
-      " · 독립 판정 " + verdictBadge(v) + ' · <span class="muted">run <code title="' + esc(cur.run.run_id) + '">' + esc(short(cur.run.run_id, 8)) + "…</code></span>" +
-      (skip.length && !sub ? ' · <span class="muted">개입이 없어 4–7단계는 건너뜀</span>' : "") + ' · <a href="' + esc(nav(state, { tab: "compare", left: cur.key })) + '">이 실행 비교하기 →</a></p>';
-    if (sub === "graph") parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + graphBody(state, cur) + "</section>");
-    else if (sub === "context") parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + contextBody(state, cur.run) + "</section>");
+    parts.push('<section class="runbar" aria-label="실행 선택"><div class="rb-row">' + taskSel + repSel + finder + '</div><div class="rb-row">' + condBar + "</div></section>");
+
+    // Run header: who ran it, what it is, and the outcome first.
+    const v = verdictOf(run);
+    const r = run.report || {};
+    const t = (e && e.tasks && e.tasks[ct]) || {};
+    const ivs = run.interventions || [];
+    const big = v === "PASS" ? '<span class="verdict good">✓ PASS</span>' : v === "FAIL" ? '<span class="verdict crit">✗ FAIL</span>' : v ? '<span class="verdict">' + esc(v) + "</span>" : '<span class="verdict wait">판정 대기</span>';
+    const meta = [
+      ["공개 검사", status(run.first_turn_public) + '<span class="arrow">→</span>' + status(r.public_check_status), "1턴 뒤 → 최종"],
+      ["복구 개입", ivs.length ? esc(ivs.length + "회 · " + (ivs[0].trigger_ids || []).join(", ") + " → " + ivs[0].strategy) : '<span class="muted">' + (run.policy && run.policy.external_intervention === false ? "없음 (설계)" : "없음") + "</span>", ""],
+      ["모델 토큰", esc(fmt(r.observed_model_tokens)), ""],
+      ["실행 시간", esc(secs(r.elapsed_ms) + " · " + fmt(r.turns_used) + "턴"), ""],
+    ];
+    const head = '<header class="runhead"><div class="rh-main"><p class="rh-eyebrow">' + esc(ct + " · " + (t.repo_id || "")) + (t.issue_title ? ' <span class="muted">— ' + esc(t.issue_title) + "</span>" : "") + "</p>" +
+      '<h2 class="rp-title">' + esc(ct) + " · " + condChip(cc) + " " + esc(COND_NAME[cc] + repTag(run)) + "</h2>" +
+      '<p class="rh-desc">' + esc(COND_DESC[cc] || "") + (cur.live ? ' <span class="livechip">라이브 실행 기록</span>' : "") + "</p></div>" +
+      '<div class="rh-side"><span class="rh-k">독립 판정</span>' + big + "</div></header>" +
+      '<dl class="metas">' + meta.map(([k, val, hint]) => '<div><dt>' + esc(k) + (hint ? ' <span class="muted">' + esc(hint) + "</span>" : "") + "</dt><dd>" + val + "</dd></div>").join("") + "</dl>" +
+      '<p class="rp-status rh-links"><span class="muted">run <code title="' + esc(run.run_id) + '">' + esc(short(run.run_id, 8)) + "…</code></span>" +
+      '<a href="' + esc(nav(state, { tab: "compare", left: cur.key })) + '">이 실행 비교하기 →</a></p>';
+    const subs = [["", "진행 단계", STEPS.length + "단계"], ["graph", "그래프 진단", graphIvs(run).length ? graphIvs(run).length + "건" : "없음"], ["context", "컨텍스트", (run.context || []).length + "개 패키지"]];
+    const subnav = '<nav class="segs subs" aria-label="Trajectory 보기">' + subs.map(([k, tt, n]) => '<a class="seg' + (sub === k ? " on" : "") + '" aria-current="' + (sub === k ? "page" : "false") + '" data-sub="' + k + '" href="' +
+      esc(nav(state, { tab: "replay", case: cur.key, sub: k, step: k ? "" : String(step) })) + '">' + esc(tt) + ' <span class="muted">' + esc(n) + "</span></a>").join("") + "</nav>";
+    let body;
+    if (sub === "graph") body = graphBody(state, cur);
+    else if (sub === "context") body = contextBody(state, run);
     else {
-      parts.push('<div class="filters"><span class="ctl" role="group" aria-label="재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로">⏮ 처음</button>' +
-        '<button type="button" class="btn" data-act="prev"' + (step === 0 ? " disabled" : "") + '>← 이전</button><button type="button" class="btn primary" data-act="play" aria-pressed="' + PLAYING + '">' + (PLAYING ? "⏸ 일시정지" : step === STEPS.length - 1 ? "↻ 처음부터 재생" : "▶ 자동 재생") + "</button>" +
-        '<button type="button" class="btn" data-act="next"' + (step === STEPS.length - 1 ? " disabled" : "") + ">다음 →</button></span>" +
-        '<span class="stepno" aria-live="polite">' + esc((step + 1) + " / " + STEPS.length + " · " + STEPS[step]) + "</span></div>");
-      const wf = workflowGraph(cur.run, step, cur.live);
-      parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + wf.fig +
-        '<div class="stepbody a-' + STEP_ACTOR[step] + '"><h3><span class="actor a-' + STEP_ACTOR[step] + '">' + esc(ACTOR_KO[STEP_ACTOR[step]]) + "</span> " + (step + 1) + ". " + esc(STEPS[step]) + "</h3>" + wf.now + replayStep(state, cur.run, step) + "</div></section>");
+      const wf = workflowGraph(run, step, cur.live, { compact: true });
+      const ctl = '<div class="stage-bar"><span class="ctl" role="group" aria-label="재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로" title="처음으로">⏮</button>' +
+        '<button type="button" class="btn" data-act="prev"' + (step === 0 ? " disabled" : "") + ' aria-label="이전 단계">← 이전</button><button type="button" class="btn primary" data-act="play" aria-pressed="' + PLAYING + '">' + (PLAYING ? "⏸ 일시정지" : step === STEPS.length - 1 ? "↻ 처음부터 재생" : "▶ 자동 재생") + "</button>" +
+        '<button type="button" class="btn" data-act="next"' + (step === STEPS.length - 1 ? " disabled" : "") + ' aria-label="다음 단계">다음 →</button></span>' +
+        '<span class="stepno" aria-live="polite"><strong>' + esc(step + 1) + "</strong> / " + esc(STEPS.length) + " · " + esc(STEPS[step]) + "</span>" +
+        '<span class="wf-key"><span class="k now"></span>현재 <span class="k done"></span>지나감 <span class="k todo"></span>이후' + (skip.length ? ' <span class="muted">· 개입이 없어 4–7단계 없음</span>' : "") + "</span></div>";
+      body = '<section class="stage" aria-label="Workflow Graph">' + ctl + wf.fig + '<p class="stage-note">Workflow Graph — 이 실행이 실제로 지나간 하네스 상태 전이 (실행 제어 흐름, 그래프 진단과는 다름) · 상태를 누르면 그 단계로 이동</p></section>' +
+        '<section class="stepbody a-' + STEP_ACTOR[step] + '"><header class="sb-head"><span class="sb-n">' + (step + 1) + '</span><div><span class="actor a-' + STEP_ACTOR[step] + '">' + esc(ACTOR_KO[STEP_ACTOR[step]]) + "</span><h3>" + esc(STEPS[step]) + "</h3></div></header>" +
+        workflowGraph(run, step, cur.live).now + replayStep(state, run, step) + "</section>";
     }
+    parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + subnav + body + "</section>");
     if (cur.exp) parts.push(sameTaskCompare(state, cur));
     return parts.join("");
   }
@@ -1583,17 +1613,17 @@
     const runOpts = (cur) => tasks.filter((t) => repoOf(e, t) === repo).map((t) => '<optgroup label="' + esc(t) + '">' + cases.filter((x) => x.run.task_id === t)
       .sort((a, b) => (a.run.condition + (a.run.repetition || 0) < b.run.condition + (b.run.repetition || 0) ? -1 : 1))
       .map((x) => opt(x.key, t + " · " + COND_LABEL[x.run.condition] + repTag(x.run) + " · " + (verdictOf(x.run) || "판정 대기"), x === cur)).join("") + "</optgroup>").join("");
-    parts.push('<div class="filters cmppick">' +
+    parts.push('<section class="runbar cmppick" aria-label="비교할 실행 선택"><div class="rb-row">' +
       '<label>저장소<select data-key="pair">' + repos.map((rp) => opt(pairVal(tasks.find((t) => repoOf(e, t) === rp)), rp, rp === repo)).join("") + "</select></label>" +
       '<label>과제<select data-key="pair">' + tasks.filter((t) => repoOf(e, t) === repo).map((t) => opt(pairVal(t), t + " · " + (((e.tasks[t] || {}).issue_title) || "").slice(0, 48), t === lr.task_id)).join("") + "</select></label>" +
       '<label>왼쪽 실행<select data-key="left">' + runOpts(L) + "</select></label>" +
       '<label>오른쪽 실행<select data-key="right">' + runOpts(R) + "</select></label></div>");
     const rep = String(lr.repetition || "");
-    parts.push('<div class="pick"><span class="plabel">자주 보는 짝 (같은 과제·' + esc(rep || "같은") + '회차)</span><div class="segs" role="group" aria-label="조건 짝">' + PAIRS.map(([a, b]) => {
+    parts.push('<div class="rb-row"><div class="f-cond"><span class="flabel" id="pair-l">자주 보는 짝 · 같은 과제 ' + esc(rep || "같은") + '회차</span><div class="segctl pairs" role="group" aria-labelledby="pair-l">' + PAIRS.map(([a, b]) => {
       const ka = keyOf(lr.task_id, a, rep), kb = keyOf(lr.task_id, b, rep);
       const on = lr.condition === a && rr.condition === b && rr.task_id === lr.task_id && String(rr.repetition || "") === rep;
-      return ka && kb ? '<a class="seg' + (on ? " on" : "") + '" aria-current="' + on + '" data-pair="' + a + b + '" href="' + esc(nav(state, { tab: "compare", left: ka, right: kb })) + '">' + condChip(a) + " vs " + condChip(b) + "</a>" : "";
-    }).join("") + "</div></div>");
+      return ka && kb ? '<a class="seg' + (on ? " on" : "") + '" aria-current="' + on + '" data-pair="' + a + b + '" href="' + esc(nav(state, { tab: "compare", left: ka, right: kb })) + '">' + condChip(a) + '<span class="vs">vs</span>' + condChip(b) + "</a>" : "";
+    }).join("") + "</div></div></div></section>");
     if (lr.run_id === rr.run_id) parts.push('<div class="callout">양쪽에 같은 실행을 골랐다. 오른쪽 실행을 바꾸면 차이가 보인다.</div>');
     else if (lr.task_id !== rr.task_id) parts.push('<div class="callout warn">두 실행의 과제가 다르다 (' + esc(lr.task_id) + " / " + esc(rr.task_id) + "). 실패 지점·공개 검사·수정 범위가 달라 차이를 조건 때문이라고 볼 수 없다.</div>");
     else if (String(lr.repetition || "") !== String(rr.repetition || "")) parts.push('<div class="callout">같은 과제의 다른 반복 회차다. 같은 조건에서도 반복마다 결과가 갈릴 수 있다.</div>');
@@ -1603,10 +1633,11 @@
     const skip = sl.filter((x) => sr.includes(x));
     let step = Math.max(0, Math.min(STEPS.length - 1, parseInt(state.step || "0", 10) || 0));
     if (skip.includes(step)) step = STEPS.length - 1;
-    parts.push('<div class="filters"><span class="ctl" role="group" aria-label="동시 재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로">⏮ 처음</button>' +
+    const stageBar = '<div class="stage-bar"><span class="ctl" role="group" aria-label="동시 재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로" title="처음으로">⏮</button>' +
       '<button type="button" class="btn" data-act="prev"' + (step === 0 ? " disabled" : "") + '>← 이전</button><button type="button" class="btn primary" data-act="play" aria-pressed="' + PLAYING + '">' + (PLAYING ? "⏸ 일시정지" : step === STEPS.length - 1 ? "↻ 처음부터 재생" : "▶ 동시 재생") + "</button>" +
       '<button type="button" class="btn" data-act="next"' + (step === STEPS.length - 1 ? " disabled" : "") + ">다음 →</button></span>" +
-      '<span class="stepno" aria-live="polite">' + esc((step + 1) + " / " + STEPS.length + " · " + STEPS[step]) + "</span></div>");
+      '<span class="stepno" aria-live="polite"><strong>' + esc(step + 1) + "</strong> / " + esc(STEPS.length) + " · " + esc(STEPS[step]) + "</span>" +
+      '<span class="wf-key"><span class="k now"></span>현재 <span class="k done"></span>지나감 <span class="k todo"></span>이후</span></div>';
     const a = cmpSide(lr), b = cmpSide(rr);
     const first = CMP_ROWS.findIndex((_, k) => a[k][1] !== b[k][1]);
     const who = (x) => condChip(x.run.condition) + " <strong>" + esc(x.run.task_id + " · " + COND_NAME[x.run.condition] + repTag(x.run)) + "</strong>";
@@ -1615,9 +1646,9 @@
       '<a class="cmp-go" href="' + esc(nav(state, { tab: "replay", case: x.key, step: String(step) })) + '">Trajectory 분석에서 자세히 →</a></div>';
     const wf = (x, side, sk) => '<div class="cmp-wf"><p class="cmp-wfh"><span class="cmp-side">' + side + "</span> " + who(x) + (sk.includes(step) ? ' <span class="muted">· 이 단계 해당 없음 (개입 없음)</span>' : "") + "</p>" +
       workflowGraph(x.run, step, x.live, { compact: true, prefix: side === "왼쪽" ? "l" : "r" }).fig + "</div>";
-    parts.push('<section class="panel cmp" data-skip="' + skip.join(",") + '"><div class="cmp-wfs">' + wf(L, "왼쪽", sl) + wf(R, "오른쪽", sr) +
-      '<p class="small muted">Workflow Graph — 두 실행이 실제로 지나간 하네스 상태 전이 · 같은 단계로 함께 움직인다 · 주황 = 현재 단계 · 상태를 누르면 그 단계로 이동</p></div>' +
-      '<div class="cmp-row cmp-head" role="row"><div class="cmp-l"></div>' + col(L, "왼쪽") + col(R, "오른쪽") + '</div><div role="table" aria-label="두 실행 단계별 비교">' +
+    parts.push('<section class="stage cmp-stage" data-skip="' + skip.join(",") + '" aria-label="두 실행의 Workflow Graph">' + stageBar + '<div class="cmp-wfs">' + wf(L, "왼쪽", sl) + wf(R, "오른쪽", sr) + "</div>" +
+      '<p class="stage-note">Workflow Graph — 두 실행이 실제로 지나간 하네스 상태 전이 · 같은 단계로 함께 움직인다 · 상태를 누르면 그 단계로 이동</p></section>');
+    parts.push('<section class="cmp" aria-label="단계별 요약"><div class="cmp-row cmp-head" role="row"><div class="cmp-l"></div>' + col(L, "왼쪽") + col(R, "오른쪽") + '</div><div role="table" aria-label="두 실행 단계별 비교">' +
       CMP_ROWS.map((label, k) => {
         const diff = a[k][1] !== b[k][1];
         const cls = (k === step ? " cur" : "") + (k === first ? " first" : diff ? " diff" : "");
