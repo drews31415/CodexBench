@@ -1,25 +1,26 @@
 """Versioned public store for the web dashboard (model-free).
 
-The committed store must verify on its own and equal the frozen submission snapshot; finalized data is
-append-only; new or unfinished experiments are never presented as valid.
+The committed store holds only track B Main (SWE-bench-Live). It must verify on its own; finalized data is
+append-only; unfinished experiments are never presented as valid, and while verdicts arrive the numbers are
+published as provisional (EVALUATION_IN_PROGRESS) with every unjudged slot left missing.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
 
 from analysis import public_export as pe
 from analysis import submission_bundle as sb
+from analysis import track_b_analysis as tb
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "public_data"
-RAW_V2 = ROOT / "results/main-live/aah-main-emergency-v2"
-ANALYSIS_V2 = ROOT / "results/analysis/aah-main-emergency-v2-amd01"
+RAW = ROOT / tb.RAW
 REGISTRY = pe.load_registry(ROOT)
+EXPERIMENT = "aah-track-b-main-v1"
 
 
 def _json(path: Path):
@@ -31,31 +32,60 @@ def _json(path: Path):
 def test_committed_store_verifies_on_its_own():
     problems, lines = pe.verify_store(STORE, REGISTRY)
     assert problems == []
-    assert any(line.startswith("RELEASE submission-2026-11-27") for line in lines)
-    assert sum(line.startswith("PUBLIC_RECOMPUTE") for line in lines) == 2
+    assert sum(line.startswith(f"PUBLIC_RECOMPUTE {EXPERIMENT}") for line in lines) == 1
 
 
-def test_submission_release_equals_the_frozen_submission_snapshot():
-    bundle = _json(ROOT / "docs/submission/data/aah-public-bundle.json")
-    release = _json(STORE / "releases/submission-2026-11-27.json")
-    assert release["primary"] == "aah-main-emergency-v2" and release["kind"] == "submission"
-    for experiment_id in release["experiments"]:
-        export = _json(STORE / "experiments" / experiment_id / "export.json")
-        snapshot = bundle["experiments"][experiment_id]
-        for key in ("conditions", "contrasts", "dispositions", "tasks", "slots", "runs", "derived", "meta"):
-            assert export[key] == snapshot[key], key
-        assert export["status"] == snapshot["validity"]
-    assert _json(STORE / "synthetic/s3-verification/export.json")["runs"] == bundle["synthetic"]["runs"]
-    assert release["verification"] == _json(ROOT / "docs/submission/data/verification-record.json")
+def test_store_holds_only_the_track_b_experiment():
+    catalog = _json(STORE / "catalog.json")
+    assert [e["key"] for e in catalog["experiments"]] == [EXPERIMENT]
+    assert catalog["synthetic"] == [] and catalog["releases"] == [] and catalog["default_release"] is None
+    assert sorted(p.name for p in STORE.iterdir()) == ["catalog.json", "experiments"]
+    assert list(REGISTRY["experiments"]) == [EXPERIMENT] and REGISTRY["synthetic"] == {}
+    export = _json(STORE / "experiments" / EXPERIMENT / "export.json")
+    assert export["meta"]["benchmark"] == "SWE-bench-Live" and export["meta"]["repetitions"] == 3
+    assert len(export["slots"]) == 120 and set(export["tasks"]) == {s["task_id"] for s in export["slots"]}
 
 
-def test_registry_agrees_with_the_submission_snapshot_spec():
-    for experiment_id, spec in sb.EXPERIMENTS.items():
-        entry = REGISTRY["experiments"][experiment_id]
-        assert (entry["status"], entry["freeze"], entry["approval"], entry["log_ids"], entry["report_ref"],
-                entry["analysis_dir"]) == (spec["validity"], spec["freeze"], spec["approval"], spec["log_ids"],
-                                           spec["report_ref"], spec["analysis"])
-    assert REGISTRY["synthetic"]["s3-verification"]["runs"] == sb.SYNTHETIC["runs"]
+def test_provisional_numbers_never_fill_in_missing_verdicts():
+    export = _json(STORE / "experiments" / EXPERIMENT / "export.json")
+    p = export["progress"]
+    judged = [s for s in export["slots"] if s["evaluation_status"] is not None]
+    assert p["evaluated"] == len(judged) and p["planned"] == 120
+    for c, m in export["conditions"].items():
+        cell = [s for s in export["slots"] if s["condition"] == c]
+        assert m["missing"] == sum(s["y"] is None for s in cell)
+        assert m["successes"] == sum(s["y"] == 1 for s in cell)
+    if not p["complete"]:
+        assert export["status"] == "EVALUATION_IN_PROGRESS"
+    for x in export["contrasts"]:  # a contrast uses only tasks whose every condition and repetition is judged
+        for task, reason in x["excluded_tasks"].items():
+            assert ":" in reason
+        for task in {s["task_id"] for s in export["slots"]} - set(x["excluded_tasks"]):
+            assert all(s["y"] is not None for s in export["slots"] if s["task_id"] == task and s["condition"] in x["conditions"])
+
+
+def test_graph_details_are_slimmed_to_the_diagnosis_neighbourhood():
+    export = _json(STORE / "experiments" / EXPERIMENT / "export.json")
+    details = [iv["graph_detail"] for r in export["runs"].values() for iv in r["interventions"] if iv.get("graph_detail")]
+    assert details
+    for gd in details:
+        ids = {n["id"] for n in gd["nodes"]}
+        assert all(e["source"] in ids and e["target"] in ids for e in gd["edges"])
+        assert gd["slimmed"]["nodes_total"] >= len(gd["nodes"])
+        assert all(c["id"] in ids for c in (gd.get("trace") or {}).get("candidates") or [] if c.get("id"))
+
+
+def test_slim_graph_keeps_evidence_paths_and_ancestors():
+    n = lambda i, ns="repo": {"id": i, "namespace": ns}  # noqa: E731
+    e = lambda s, t, rel, cross=False: {"id": s + t, "source": s, "target": t, "relation": rel, "cross": cross}  # noqa: E731
+    detail = {"nodes": [n("file"), n("cls"), n("fn"), n("other"), n("x", "exec")],
+              "edges": [e("file", "cls", "CONTAINS"), e("cls", "fn", "CONTAINS"), e("x", "fn", "FAILS_AT", True),
+                        e("file", "other", "CONTAINS")],
+              "trace": {"anchor_ids": ["x"], "candidates": [], "paths": []}, "warnings": ["w"] * 30}
+    slim = tb.slim_graph(detail)
+    assert {x["id"] for x in slim["nodes"]} == {"file", "cls", "fn", "x"}
+    assert len(slim["edges"]) == 3 and len(slim["warnings"]) == tb.GRAPH_WARNINGS_KEPT
+    assert slim["slimmed"] == {**slim["slimmed"], "nodes_total": 5, "edges_total": 4, "warnings_total": 30}
 
 
 def test_status_resolution_never_assumes_validity():
@@ -69,6 +99,18 @@ def test_status_resolution_never_assumes_validity():
     assert pe.resolve_status({"status": "INVALID_INFRA_COMPROMISED"}, done, "a") == ("INVALID_INFRA_COMPROMISED", "registry", [])
 
 
+def test_track_b_status_waits_for_every_verdict():
+    ran = {"planned": 120, "attempted": 120, "evaluated": 25, "complete": False}
+    judged = {**ran, "evaluated": 120, "complete": True}
+    assert pe.resolve_track_b_status(None, {**ran, "attempted": 90})[0] == "IN_PROGRESS"
+    assert pe.resolve_track_b_status(None, ran) == ("EVALUATION_IN_PROGRESS", "auto", [])
+    status, source, warnings = pe.resolve_track_b_status({"status": "VALID_EXPLORATORY"}, ran)
+    assert (status, source) == ("EVALUATION_IN_PROGRESS", "auto") and warnings
+    assert pe.resolve_track_b_status({"status": ""}, judged)[:2] == ("UNREVIEWED", "auto")
+    assert pe.resolve_track_b_status({"status": "VALID_EXPLORATORY"}, judged) == ("VALID_EXPLORATORY", "registry", [])
+    assert "EVALUATION_IN_PROGRESS" in pe.OPEN and "EVALUATION_IN_PROGRESS" not in pe.FINAL
+
+
 def _export(status: str, value: int) -> dict:
     return {"experiment_id": "x", "status": status, "status_label": status, "label": "X",
             "slots": [{"y": value}], "progress": {"planned": 1, "evaluated": value}}
@@ -77,14 +119,14 @@ def _export(status: str, value: int) -> dict:
 def test_store_is_append_only_and_keeps_status_history(tmp_path):
     store = tmp_path / "store"
     t = [f"2026-12-0{i}T00:00:00Z" for i in range(1, 7)]
-    assert pe.write_entry(store, "experiments", "x", _export("IN_PROGRESS", 0), {}, {}, now=t[0]) == "WRITTEN"
-    assert pe.write_entry(store, "experiments", "x", _export("IN_PROGRESS", 0), {}, {}, now=t[1]) == "NO_CHANGE"
-    assert pe.write_entry(store, "experiments", "x", _export("IN_PROGRESS", 1), {}, {}, now=t[2]) == "UPDATED"
+    assert pe.write_entry(store, "experiments", "x", _export("EVALUATION_IN_PROGRESS", 0), {}, {}, now=t[0]) == "WRITTEN"
+    assert pe.write_entry(store, "experiments", "x", _export("EVALUATION_IN_PROGRESS", 0), {}, {}, now=t[1]) == "NO_CHANGE"
+    assert pe.write_entry(store, "experiments", "x", _export("EVALUATION_IN_PROGRESS", 1), {}, {}, now=t[2]) == "UPDATED"
     assert pe.write_entry(store, "experiments", "x", _export("UNREVIEWED", 1), {}, {}, now=t[3]) == "STATUS_UPDATED"
     with pytest.raises(pe.StoreError):
         pe.write_entry(store, "experiments", "x", _export("UNREVIEWED", 2), {}, {}, now=t[4])
     manifest = _json(store / "experiments/x/MANIFEST.json")
-    assert [h["to"] for h in manifest["status_history"]] == ["IN_PROGRESS", "UNREVIEWED"]
+    assert [h["to"] for h in manifest["status_history"]] == ["EVALUATION_IN_PROGRESS", "UNREVIEWED"]
     assert manifest["exported_at"] == t[2] and manifest["status_updated_at"] == t[3]
     pe.write_entry(store, "experiments", "y", _export("IN_PROGRESS", 0), {}, {}, now=t[0])
     pe.create_release(store, "r1", label="R1", kind="interim", experiments=["x"], primary="x", now=t[5])
@@ -105,32 +147,23 @@ def test_store_rejects_restricted_fields(tmp_path):
         pe.write_entry(tmp_path, "experiments", "x", bad, {}, {})
 
 
-# ---------------------------------------------------------------- discovery from raw records
+# ---------------------------------------------------------------- raw records (results/ is local and restricted)
 
-@pytest.mark.skipif(not RAW_V2.exists(), reason="results/ is local and access restricted")
-def test_new_experiment_versions_are_discovered_with_honest_status(tmp_path):
-    root = tmp_path / "checkout"
-    raw = root / "results/main-live/new-run"
-    shutil.copytree(RAW_V2, raw)
-    for slot in ("slot-0039", "slot-0040"):
-        shutil.rmtree(raw / "slots" / slot)
-    registry = {**REGISTRY, "experiments": {}}
-    found = pe.discover(root, registry)
-    assert [f["experiment_id"] for f in found] == ["aah-main-emergency-v2"] and not found[0]["registered"]
-    export, files, _ = pe.build_experiment_export(root, registry, found[0])
-    assert export["status"] == "IN_PROGRESS" and export["conditions"] is None and files == {}
-    assert (export["progress"]["evaluated"], export["progress"]["planned"]) == (38, 40)
-    for slot in ("slot-0039", "slot-0040"):
-        shutil.copytree(RAW_V2 / "slots" / slot, raw / "slots" / slot)
-    export, _, _ = pe.build_experiment_export(root, registry, pe.discover(root, registry)[0])
-    assert export["status"] == "ANALYSIS_PENDING" and export["contrasts"] is None
-    shutil.copytree(ANALYSIS_V2, root / "results/analysis/new-analysis")
-    export, files, _ = pe.build_experiment_export(root, registry, pe.discover(root, registry)[0])
-    assert export["status"] == "UNREVIEWED" and export["status_source"] == "auto"
-    assert export["conditions"] == _json(STORE / "experiments/aah-main-emergency-v2/export.json")["conditions"]
-    assert export["meta"]["freeze"]["sha256"] is None and set(files) == set(sb.ANALYSIS_FILES)
-
-
-@pytest.mark.skipif(not RAW_V2.exists(), reason="results/ is local and access restricted")
+@pytest.mark.skipif(not (RAW / "slots.jsonl").exists(), reason="results/ is local and access restricted")
 def test_committed_store_reproduces_from_raw_records():
-    assert pe.check_store(ROOT) == []
+    """A finalized store must match a fresh export exactly. While verdicts are still arriving the fresh export may
+    only have more verdicts than the committed one; every committed verdict must still be there unchanged."""
+    stored = _json(STORE / "experiments" / EXPERIMENT / "export.json")
+    found = next(f for f in pe.discover(ROOT, REGISTRY) if f["experiment_id"] == EXPERIMENT)
+    assert found["kind"] == "track_b"
+    if stored["status"] in pe.FINAL:
+        assert pe.check_store(ROOT) == []
+        return
+    rows, _, _ = tb.ingest(ROOT)
+    fresh = {r["slot_id"]: r for r in rows}
+    for slot in stored["slots"]:
+        row = fresh[slot["slot_id"]]
+        assert row["selected_run_id"] == slot["selected_run_id"] and row["model_tokens"] == slot["model_tokens"]
+        if slot["evaluation_status"] is not None:
+            assert (row["evaluation_status"], row["y"]) == (slot["evaluation_status"], slot["y"])
+    assert sum(r["evaluation_status"] is not None for r in rows) >= stored["progress"]["evaluated"]

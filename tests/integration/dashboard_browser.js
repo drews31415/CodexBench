@@ -128,14 +128,15 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
     ok(!r.csp.length, label + " CSP violation: " + r.csp.join("; "));
   };
 
-  const data = await (async () => { await setView(1366, 900, false, "light"); await load(""); return evalJs("(() => { const A = window.AAHDashboard; const o = A.options({}); return { tasks: o.repoTasks, graphs: o.graphKeys, picks: A.picks({}) && { ok: (A.picks({}).ok || {}).run_id, fail: (A.picks({}).fail || {}).run_id, dcc: [(A.picks({}).dcc || {}).task_id, (A.picks({}).dcc || {}).condition], exp: A.picks({}).exp, syn: (A.picks({}).graphSyn || {}).key, live: (A.picks({}).graphLive || {}).key, repo: (A.picks({}).repo || {}).task_id } }; })()"); })();
+  const data = await (async () => { await setView(1366, 900, false, "light"); await load(""); return evalJs("(() => { const A = window.AAHDashboard; const o = A.options({}); return { graphs: o.graphKeys, picks: A.picks({}) && { ok: (A.picks({}).ok || {}).run_id, fail: (A.picks({}).fail || {}).run_id, dcc: [(A.picks({}).dcc || {}).task_id, (A.picks({}).dcc || {}).condition], exp: A.picks({}).exp, live: (A.picks({}).graphLive || {}).key } }; })()"); })();
   notes.picks = data.picks;
   const exp = data.picks.exp;
+  // A diagnosis-record key is "<exp>|<run>|<intervention>"; it opens in the Trajectory view's graph sub-view.
+  const gHash = (key) => { const [x, run, iv] = key.split("|"); return "#replay?case=" + encodeURIComponent(x + "|" + run) + "&sub=graph&giv=" + encodeURIComponent(iv); };
   const screens = [
     ["overview", "#overview"], ["benchmark", "#benchmark"],
-    ["graph-repo", "#graph?gmode=repo&rtask=" + data.picks.repo], ["graph-diag-synthetic", "#graph?gmode=diag&graph=" + encodeURIComponent(data.picks.syn)],
-    ["graph-diag-live", "#graph?gmode=diag&graph=" + encodeURIComponent(data.picks.live)], ["context", "#context?task=" + data.picks.dcc[0] + "&cond=" + data.picks.dcc[1]],
-    ["replay", "#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=3"],
+    ["trajectory-graph", gHash(data.picks.live)], ["trajectory-context", "#context?task=" + data.picks.dcc[0] + "&cond=" + data.picks.dcc[1]],
+    ["trajectory-steps", "#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=3"], ["compare", "#compare?left=" + encodeURIComponent(exp + "|" + data.picks.ok)],
   ];
   const modes = [["desktop", 1366, 900, false], ["mobile", 390, 844, true]];
   for (const [mname, w, h, mobile] of modes) {
@@ -147,8 +148,7 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
         await probe(mname + "/" + scheme + "/" + name);
         await shot(mname + "-" + scheme + "-" + name);
       }
-      for (const t of data.tasks) { await go("#graph?gmode=repo&rtask=" + t); await probe(mname + "/" + scheme + "/graph-repo " + t); }
-      for (const g of data.graphs) { await go("#graph?gmode=diag&graph=" + encodeURIComponent(g)); await probe(mname + "/" + scheme + "/graph-diag " + g.slice(0, 40)); }
+      for (const g of data.graphs) { await go(gHash(g)); await probe(mname + "/" + scheme + "/graph-diag " + g.slice(0, 40)); }
     }
   }
   // architecture: every condition view, desktop and mobile
@@ -168,17 +168,32 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   await setView(1366, 900, false, "light");
   await load("#overview");
   ok(await evalJs("document.querySelector('[data-tab=overview]').getAttribute('aria-selected')") === "true", "overview tab selected on load");
-  ok(await evalJs("[...document.querySelectorAll('.tabs [data-tab]')].map((b) => b.dataset.tab).join()") === "overview,replay,graph,context,benchmark", "five screens in story order");
-  await evalJs("document.querySelector('[data-tab=graph]').click();0"); await sleep(150);
+  ok(await evalJs("[...document.querySelectorAll('.tabs [data-tab]')].map((b) => b.dataset.tab).join()") === "overview,replay,compare,benchmark", "four screens in story order");
+  await evalJs("document.querySelector('[data-tab=replay]').click();0"); await sleep(150);
   await evalJs("document.querySelector('[data-tab=benchmark]').click();0"); await sleep(150);
   ok((await evalJs("location.hash")).startsWith("#benchmark"), "tab click updates hash");
   await evalJs("history.back();0"); await sleep(400);
-  ok((await evalJs("location.hash")).startsWith("#graph") && await evalJs("document.querySelector('[data-tab=graph]').getAttribute('aria-selected')") === "true", "browser back returns to the previous tab");
+  ok((await evalJs("location.hash")).startsWith("#replay") && await evalJs("document.querySelector('[data-tab=replay]').getAttribute('aria-selected')") === "true", "browser back returns to the previous tab");
   await evalJs("history.forward();0"); await sleep(400);
   ok((await evalJs("location.hash")).startsWith("#benchmark"), "browser forward");
   // old links to the removed screens open their replacement
-  await go("#trace?task=AAH-D04&cond=E");
-  ok(await evalJs("document.querySelector('[data-tab=replay]').getAttribute('aria-selected') === 'true' && /AAH-D04 · E/.test(document.querySelector('.rp-title').textContent)"), "old trace link opens that run in the Replay");
+  const firstTask = await evalJs("(() => { const A = window.AAHDashboard; return A.parseHash('#context').task; })()");
+  await go("#trace?task=" + firstTask + "&cond=E");
+  ok(await evalJs("document.querySelector('[data-tab=replay]').getAttribute('aria-selected') === 'true' && document.querySelector('.rp-title').textContent.includes(" + JSON.stringify(firstTask + " · E") + ")"), "old trace link opens that run in the Trajectory view");
+  await go("#context?task=" + firstTask + "&cond=C");
+  ok(await evalJs("document.querySelector('[data-tab=replay]').getAttribute('aria-selected') === 'true' && document.querySelector('.subs .seg.on').dataset.sub === 'context' && document.querySelector('.rp-title').textContent.includes(" + JSON.stringify(firstTask + " · C") + ")"), "old context link opens that run's context sub-view");
+  await go("#graph?graph=" + encodeURIComponent(data.picks.live));
+  ok(await evalJs("document.querySelector('.subs .seg.on').dataset.sub === 'graph' && !!document.querySelector('.gsvg') && !document.querySelector('.callout.warn[role=status]')"), "old graph link opens that diagnosis record");
+  // sub-view tabs switch within the same run
+  await go("#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=0");
+  await evalJs("document.querySelector('.subs [data-sub=context]').click();0"); await sleep(200);
+  ok(/sub=context/.test(await evalJs("location.hash")) && /\|/.test(decodeURIComponent(await evalJs("location.hash"))) && await evalJs("!document.querySelector('.stepno') && !!document.querySelector('.pipe')"), "context sub-view shows the packages without the step controls");
+  // condition buttons keep the task, repetition and sub-view
+  const before = await evalJs("document.querySelector('.rp-title').textContent.split(' · ')[0]");
+  await evalJs("document.querySelector('.conds [data-cond=A]').click();0"); await sleep(200);
+  ok(await evalJs("document.querySelector('.conds .seg.on').dataset.cond === 'A' && document.querySelector('.subs .seg.on').dataset.sub === 'context' && document.querySelector('.rp-title').textContent.startsWith(" + JSON.stringify(before + " · A") + ")"), "condition button switches to A for the same task and keeps the sub-view");
+  await evalJs("document.querySelector('.subs [data-sub=\"\"]').click();0"); await sleep(200);
+  ok(await evalJs("!!document.querySelector('.stepno')"), "steps sub-view brings back the playback controls");
   await go("#audit");
   ok(await evalJs("document.querySelector('[data-tab=benchmark]').getAttribute('aria-selected') === 'true' && !document.querySelector('.callout.warn[role=status]')"), "old audit link opens the results");
   // keyboard tabs
@@ -187,11 +202,11 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   await sleep(200);
-  ok((await evalJs("location.hash")).startsWith("#context") && await evalJs("document.activeElement.dataset.tab") === "context", "arrow key moves between tabs");
+  ok((await evalJs("location.hash")).startsWith("#compare") && await evalJs("document.activeElement.dataset.tab") === "compare", "arrow key moves between tabs");
   // quick-tour links resolve to representative cases
   await load("#overview");
   const quick = await evalJs("[...document.querySelectorAll('a.qlink, a.audit-link')].map(a => a.getAttribute('href'))");
-  ok(quick.length === 5 && quick.every(Boolean), "four feature links and the results link have targets");
+  ok(quick.length === 6 && quick.every(Boolean), "five feature links and the results link have targets");
   for (const href of quick) {
     await go(href);
     const r = await evalJs("({ notice: !!document.querySelector('.callout.warn[role=status]'), err: !!document.querySelector('#view .err'), hash: location.hash })");
@@ -228,7 +243,7 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   ok(paused === await evalJs("location.hash") && /재생/.test(await evalJs("document.querySelector('[data-act=play]').textContent")), "pause stops auto-play");
   ok(await evalJs("history.length") === histBefore, "auto-play does not add history entries");
   // graph interactions
-  await go("#graph?gmode=diag&graph=" + encodeURIComponent(data.picks.syn));
+  await go(gHash(data.picks.live));
   const vb0 = await evalJs("document.querySelector('.gsvg').getAttribute('viewBox')");
   await evalJs("document.querySelector('[data-gz=in]').click();0");
   ok(await evalJs("document.querySelector('.gsvg').getAttribute('viewBox')") !== vb0, "zoom in changes the viewport");
@@ -243,6 +258,27 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   ok(await evalJs("document.querySelector('.gsvg').classList.contains('pathonly')"), "path highlight toggles");
   await evalJs("document.querySelector('[data-gz=reset]').click();0");
   ok(await evalJs("!document.querySelector('.gn.sel') && [...document.querySelectorAll('.gn')].every(g => g.style.display === '')"), "reset clears selection and filters");
+  // comparison: default pair, presets, the Trajectory link and "compare this run"
+  await go("#replay?case=" + encodeURIComponent(exp + "|" + data.picks.ok) + "&step=0");
+  await evalJs("[...document.querySelectorAll('.rp-status a')].find((a) => /비교하기/.test(a.textContent)).click();0"); await sleep(250);
+  ok((await evalJs("location.hash")).startsWith("#compare") && await evalJs("decodeURIComponent(location.hash).includes(" + JSON.stringify("left=" + exp + "|" + data.picks.ok) + ") && document.querySelectorAll('.cmp-row').length === 9"), "compare-this-run opens the comparison with a row per stage");
+  ok(await evalJs("document.querySelectorAll('.cmp-row.first').length <= 1 && !document.querySelector('.callout.warn[role=status]')"), "at most one first-divergence row and no not-found notice");
+  await evalJs("document.querySelector('[data-pair=BD]').click();0"); await sleep(250);
+  ok(await evalJs("document.querySelector('[data-pair=BD]').classList.contains('on') && /CT03/.test(document.querySelector('#view').textContent)"), "B vs D preset shows the input-parity note");
+  await evalJs("(() => { const s = document.querySelectorAll('.cmppick select')[0]; s.selectedIndex = s.options.length - 1; s.dispatchEvent(new Event('change', { bubbles: true })); })();0"); await sleep(250);
+  ok(/left=.*right=/.test(await evalJs("location.hash")) && await evalJs("document.querySelector('[data-pair=BD]').classList.contains('on')"), "changing the repository keeps the condition pair");
+  ok(await evalJs("document.querySelectorAll('svg.wf').length === 2 && document.querySelectorAll('.cmp-row.cur').length === 1"), "two workflow graphs and one highlighted step row");
+  // step 2 (failure detection) applies to every run, so it is never skipped
+  await evalJs("document.querySelector('.cmp-row [data-act=step][data-step=\"2\"]').click();0"); await sleep(200);
+  ok(/step=2/.test(await evalJs("location.hash")) && await evalJs("document.querySelector('.cmp-row.cur [data-step]').dataset.step === '2' && document.querySelectorAll('svg.wf .wn.now').length >= 1"), "clicking a step row moves both graphs to that step");
+  await evalJs("document.querySelector('[data-act=first]').click();0"); await sleep(150);
+  await evalJs("document.querySelector('[data-act=play]').click();0"); await sleep(4200);
+  await evalJs("document.querySelector('[data-act=play]').click();0"); await sleep(200);
+  ok(+(/step=(\d+)/.exec(await evalJs("location.hash")) || [0, 0])[1] >= 1 && (await evalJs("location.hash")).startsWith("#compare"), "synchronized playback advances on the comparison screen");
+  await evalJs("document.querySelector('.cmp-go').click();0"); await sleep(250);
+  ok((await evalJs("location.hash")).startsWith("#replay"), "column link opens the run in the Trajectory view");
+  await go("#compare?left=nope");
+  ok(await evalJs("/찾지 못해/.test(document.querySelector('#view').textContent) && document.querySelectorAll('.cmp-row').length === 9"), "missing compare run shows a notice and the default pair");
   // copy button
   await go("#benchmark");
   await evalJs("document.querySelector('[data-copy]').click();0"); await sleep(300);
@@ -253,8 +289,8 @@ const ok = (cond, label) => { checks += 1; if (!cond) fails.push(label); return 
   ok(await evalJs("!!document.querySelector('.callout.warn[role=status]') && document.querySelector('[data-tab=overview]').getAttribute('aria-selected') === 'true'"), "unknown screen and data basis show a notice");
   await go("#replay?case=missing&step=99");
   ok(await evalJs("/찾지 못해/.test(document.querySelector('#view').textContent) && !!document.querySelector('.stepbody h3')"), "missing replay case shows a notice and a valid case");
-  await go("#graph?gmode=repo&rtask=AAH-ZZZ");
-  ok(await evalJs("/그래프가 없어/.test(document.querySelector('#view').textContent) && !!document.querySelector('.gsvg')"), "missing repository graph task shows a notice");
+  await go("#replay?sub=graph&giv=nope");
+  ok(await evalJs("/요청한 개입/.test(document.querySelector('#view').textContent) && !!document.querySelector('.gsvg')"), "missing intervention shows a notice and the first diagnosis");
   // theme toggle
   await go("#overview");
   await evalJs("document.querySelector('[data-act=theme]').click();0");

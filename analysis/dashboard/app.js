@@ -3,7 +3,7 @@
  * Every view is a pure function (state) -> HTML string so it can be rendered and tested without a browser; the DOM
  * glue at the bottom (navigation history, graph zoom/pan/selection, replay playback, copy buttons, theme) only runs
  * in a page. All interpolated values pass through esc(). Nothing here calls a model, Codex or the network.
- * The submission snapshot keeps its own frozen copy of the previous sources (analysis/dashboard/submission-2026-11-27). */
+ * The offline submission snapshot (docs/submission/) keeps its own frozen copy of the earlier sources. */
 (function (root) {
   "use strict";
 
@@ -30,6 +30,7 @@
   const STATUS_LABEL = {
     VALID: "유효", VALID_EXPLORATORY: "유효 · 탐색적", INVALID_INFRA_COMPROMISED: "무효 · 인프라 결함",
     UNREVIEWED: "완료 · 유효성 미검토", ANALYSIS_PENDING: "실행 완료 · 분석 전", IN_PROGRESS: "진행 중",
+    EVALUATION_IN_PROGRESS: "실행 완료 · 독립 판정 진행 중 (잠정)",
   };
   const TRIGGER = {
     T1: "반복 실패 — 같은 공개 검사 실패가 이어짐", T2: "탐색 정체 — 행동이 반복되며 진전 없음",
@@ -76,11 +77,6 @@
     cross: "교차 연결 (Cross-Graph)", exec: "실행 관계",
   };
   const relGroup = (r) => (REL[r] ? REL[r][0] : "exec");
-  // Fields the frozen submission snapshot (2026-11-27) predates; the public store carries them per experiment.
-  const LEGACY = {
-    "aah-main-emergency-v2": { label: "Main v2", tag: "v2", status_reason: "v1의 에이전트 셸 결함을 고친 뒤 같은 과제·조건·예산·분석으로 다시 실행한 주 결과. AMD-01 Emergency 규모(8과제 × A–E × 1회)라 모든 해석은 탐색적이다.", timeline: [] },
-    "aah-main-emergency-v1": { label: "Main v1", tag: "v1-invalid", superseded_by: "aah-main-emergency-v2", status_reason: "에이전트 셸 명령이 MXC launcher의 SYSTEMROOT 누락 오류로 하나도 실행되지 않은 상태에서 실행됐다. 결함 발견 이력으로만 보존한다.", timeline: [] },
-  };
 
   // ------------------------------------------------------------------ formatting
   const esc = (s) => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g,
@@ -123,6 +119,12 @@
   };
   const isValid = (s) => s === "VALID" || s === "VALID_EXPLORATORY";
   const isInvalid = (s) => !!s && s.indexOf("INVALID") === 0;
+  // Every slot ran and verdicts are still arriving: the numbers are shown, marked provisional, never filled in.
+  const isJudging = (s) => s === "EVALUATION_IN_PROGRESS";
+  const isShown = (s) => isValid(s) || isJudging(s);
+  const pending = '<span class="badge"><span class="dot mute"></span>판정 대기</span>';
+  const verdictBadge = (v) => (v === null || v === undefined ? pending : status(v));
+  const repTag = (r) => (r && r.repetition ? " #" + r.repetition : "");
   const table = (head, rows, opts) => {
     const numeric = (opts && opts.numeric) || [];
     if (!rows.length) return '<p class="muted">' + esc((opts && opts.empty) || "기록 없음") + "</p>";
@@ -155,6 +157,7 @@
     code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 5l-2 14"/>',
     graph: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+    cols: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/>',
     play: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>',
     shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/>',
     loop: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>',
@@ -201,25 +204,7 @@
         synthetic: raw.synthetic || [], releases: raw.releases || {}, figures: figures || {},
         repoGraphs: raw.repository_graphs || null, bundleSha: null };
     }
-    // Frozen submission snapshot bundle (aah-public-bundle.json).
-    const experiments = {};
-    Object.keys(raw.experiments || {}).forEach((id) => {
-      const e = raw.experiments[id];
-      const legacy = LEGACY[id] || {};
-      const st = e.status || e.validity;
-      experiments[id] = Object.assign({}, e, { status: st, status_label: STATUS_LABEL[st] || st, label: e.label || legacy.label || id,
-        status_reason: e.status_reason || legacy.status_reason || "", timeline: e.timeline || legacy.timeline || [],
-        superseded_by: e.superseded_by || legacy.superseded_by || null });
-    });
-    const ids = Object.keys(experiments).sort().reverse();
-    const primary = ids.find((id) => isValid(experiments[id].status)) || ids[0];
-    const rel = { release_id: "submission-snapshot", label: "제출 스냅샷 (고정)", kind: "submission", primary: primary,
-      experiments: Object.fromEntries(ids.map((id) => [id, {}])), verification: raw.verification || null, created_at: null };
-    const syn = raw.synthetic && raw.synthetic.runs ? [{ suite: "s3-verification", label: raw.synthetic.label, report_ref: raw.synthetic.report_ref, runs: raw.synthetic.runs }] : [];
-    return { kind: "snapshot", experiments: experiments, manifests: {}, synthetic: syn, figures: { _global: {} }, repoGraphs: null, bundleSha: null,
-      releases: { "submission-snapshot": rel },
-      catalog: { default_release: "submission-snapshot", data_updated_at: null, limitations: [], releases: [rel],
-        experiments: ids.map((id) => ({ key: id, status: experiments[id].status, status_label: experiments[id].status_label, label: experiments[id].label })) } };
+    return null;
   }
 
   const C = () => (D && D.catalog) || {};
@@ -252,13 +237,19 @@
     const r = release(state.release);
     const ids = experimentsIn(state.release);
     if (r && ids.includes(r.primary)) return r.primary;
-    return ids.find((id) => exp(id) && isValid(exp(id).status)) || state.exp || ids[0] || "";
+    return ids.find((id) => exp(id) && isShown(exp(id).status)) || state.exp || ids[0] || "";
   }
-  const slotRun = (e, task, cond) => {
-    const s = ((e && e.slots) || []).find((x) => x.task_id === task && x.condition === cond);
+  // Slots of one task × condition cell, in repetition order (track B repeats every cell three times).
+  const cellSlots = (e, task, cond) => ((e && e.slots) || []).filter((x) => x.task_id === task && x.condition === cond)
+    .sort((a, b) => (a.repetition || 0) - (b.repetition || 0));
+  const slotOf = (e, task, cond, rep) => {
+    const cell = cellSlots(e, task, cond);
+    return cell.find((x) => String(x.repetition) === String(rep)) || cell.find((x) => x.selected_run_id) || cell[0] || null;
+  };
+  const slotRun = (e, task, cond, rep) => {
+    const s = slotOf(e, task, cond, rep);
     return s && s.selected_run_id ? (e.runs || {})[s.selected_run_id] || null : null;
   };
-  const slotOf = (e, task, cond) => ((e && e.slots) || []).find((x) => x.task_id === task && x.condition === cond) || null;
   const turnOf = (t) => (t === null || t === undefined ? "기준(baseline)" : String(t).replace(/^turn-0*/, "턴 "));
   const compText = (c) => (c ? "거리 " + c.distance + " · 관측 " + c.observed + " · 수정 " + c.modified + " · 미탐색 " + c.unexplored : "N/A");
   const conditionPolicy = (e, c) => {
@@ -275,7 +266,7 @@
       const e = exp(id);
       if (!e) return;
       const n = Object.keys(e.runs || {}).length;
-      if (isValid(e.status)) {
+      if (isShown(e.status)) {
         const s = e.slots || [];
         st.valid.push(id);
         st.runs.valid += n;
@@ -285,6 +276,10 @@
         st.ok += s.filter((x) => x.y === 1).length;
         st.recov += s.reduce((a, x) => a + (x.recoveries_delivered || 0), 0);
         st.recovPass += (((e.derived || {}).recoveries) || []).filter((r) => r.verdict === "PASS").length;
+        const ivSlots = s.filter((x) => x.selected_run_id && ((((e.runs || {})[x.selected_run_id] || {}).interventions) || []).length);
+        st.ivRuns = (st.ivRuns || 0) + ivSlots.length;
+        st.ivJudged = (st.ivJudged || 0) + ivSlots.filter((x) => x.evaluation_status).length;
+        st.ivPass = (st.ivPass || 0) + ivSlots.filter((x) => x.y === 1).length;
         Object.keys(e.conditions || {}).forEach((c) => st.conds.add(c));
         ((e.meta || {}).conditions || []).forEach((c) => st.conds.add(c));
       } else if (isInvalid(e.status)) { st.invalid.push(id); st.runs.invalid += n; } else { st.open.push(id); st.runs.open += n; }
@@ -311,13 +306,6 @@
         });
       }
     }
-    for (const suite of syntheticIn(state.release)) {
-      for (const run of Object.values(suite.runs || {})) {
-        (run.interventions || []).forEach((iv) => {
-          if (iv.graph_detail) out.push({ key: "synthetic|" + run.run_id + "|" + iv.intervention_id, group: "S3 합성 검증 · 모델 호출 0 · 라이브 아님", run, iv, exp: null, live: false });
-        });
-      }
-    }
     return out;
   }
 
@@ -330,27 +318,20 @@
         const run = (e.runs || {})[s.selected_run_id];
         if (!run) continue;
         const iv = (run.interventions || []).length;
-        const v = s.evaluation_status || verdictOf(run) || "N/A";
-        const k = iv ? (s.y === 1 ? "ivOk" : "ivFail") : s.y === 0 ? "noIvFail" : "noIvOk";
+        const v = s.evaluation_status || verdictOf(run) || "판정 대기";
+        const k = s.y === null || s.y === undefined ? (iv ? "ivWait" : "noIvWait") : iv ? (s.y === 1 ? "ivOk" : "ivFail") : s.y === 0 ? "noIvFail" : "noIvOk";
+        groups[k] = groups[k] || [];
         groups[k].push({ key: state.exp + "|" + run.run_id, run, exp: e, live: true,
-          title: s.task_id + " · " + COND_LABEL[s.condition] + (iv ? " · 개입 " + iv + "회" : "") + " → " + v });
+          title: s.task_id + " · " + COND_LABEL[s.condition] + repTag(s) + (iv ? " · 개입 " + iv + "회" : "") + " → " + v });
       }
       const name = label(state.exp);
-      [["ivOk", " — 개입 후 성공 (독립 PASS)"], ["ivFail", " — 개입 후 실패"], ["noIvFail", " — 개입 없이 실패"], ["noIvOk", " — 개입 없이 성공 (참고)"]]
-        .forEach(([k, g]) => groups[k].forEach((x) => out.push(Object.assign(x, { group: name + g }))));
-    }
-    for (const suite of syntheticIn(state.release)) {
-      for (const run of Object.values(suite.runs || {})) {
-        if ((run.interventions || []).length) {
-          out.push({ key: "synthetic|" + run.run_id, group: "S3 합성 검증 — 모델 호출 0, 라이브 아님", run, exp: null, live: false,
-            title: (run.scenario || run.task_id) + " · " + run.condition + " → " + ((run.interventions[0] || {}).strategy || "") });
-        }
-      }
+      [["ivOk", " — 개입 후 성공 (독립 PASS)"], ["ivFail", " — 개입 후 실패"], ["noIvFail", " — 개입 없이 실패"], ["noIvOk", " — 개입 없이 성공 (참고)"],
+        ["ivWait", " — 개입 있음 · 독립 판정 대기"], ["noIvWait", " — 개입 없음 · 독립 판정 대기"]]
+        .forEach(([k, g]) => (groups[k] || []).forEach((x) => out.push(Object.assign(x, { group: name + g }))));
     }
     return out;
   }
 
-  const repoTasks = () => (D && D.repoGraphs ? Object.keys(D.repoGraphs.tasks || {}).sort() : []);
   const repoGraph = (task) => (D && D.repoGraphs ? (D.repoGraphs.tasks || {})[task] || null : null);
 
   // Representative cases for the quick tour: chosen by fixed rules from the selected data, never by hand.
@@ -372,25 +353,15 @@
     }
     const entries = graphEntries(Object.assign({}, state, { exp: pid }));
     out.graphLive = entries.find((x) => x.live && x.exp && x.exp.experiment_id === pid) || entries.find((x) => x.live) || null;
-    const liveTrig = new Set(out.graphLive ? out.graphLive.iv.trigger_ids || [] : []);
-    const syn = entries.filter((x) => !x.live);
-    const synScore = (x) => {
-      const tr = (x.iv.graph_detail || {}).trace || {};
-      return ((tr.candidates || []).length ? 100 : 0) + ((x.iv.trigger_ids || []).some((t) => liveTrig.has(t)) ? 10 : 0) +
-        ((x.iv.graph_detail || {}).edges || []).filter((ed) => ed.cross).length;
-    };
-    out.graphSyn = syn.slice().sort((a, b) => synScore(b) - synScore(a) || (a.key < b.key ? -1 : 1))[0] || null;
-    const tasks = repoTasks().map((t) => repoGraph(t)).filter(Boolean);
-    out.repo = tasks.slice().sort((a, b) => b.edges.length - a.edges.length || b.nodes.length - a.nodes.length || (a.task_id < b.task_id ? -1 : 1))[0] || null;
     return out;
   }
 
   // ------------------------------------------------------------------ routing helpers
-  const TAB_KEYS = { context: ["task", "cond"], graph: ["gmode", "rtask", "graph", "gnode"], replay: ["case", "step"] };
+  const TAB_KEYS = { replay: ["case", "sub", "step", "giv", "gnode"], compare: ["left", "right", "step"] };
   function toHash(state) {
     const keys = ["release", "exp"].concat(TAB_KEYS[state.tab] || []);
     const q = keys.filter((k) => state[k] !== undefined && state[k] !== null && state[k] !== "" &&
-      !(state.tab === "graph" && ((k === "graph" && state.gmode === "repo") || (k === "rtask" && state.gmode === "diag"))))
+      !(state.tab === "replay" && ((k === "step" && state.sub) || ((k === "giv" || k === "gnode") && state.sub !== "graph"))))
       .map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(state[k])).join("&");
     return "#" + state.tab + (q ? "?" + q : "");
   }
@@ -408,8 +379,8 @@
     if (q.tab && !VIEWS[q.tab]) out.push("요청한 화면 '" + q.tab + "'은 없어 개요를 표시한다.");
     if (q.release && q.release !== state.release) out.push("요청한 데이터 기준 '" + q.release + "'을 찾지 못해 기본 데이터 기준을 표시한다.");
     if (q.exp && q.exp !== state.exp) out.push("요청한 실험 '" + q.exp + "'이 이 데이터 기준에 없어 주 실험을 표시한다.");
-    if (q.task && q.task !== state.task && state.tab === "context") out.push("요청한 과제 '" + q.task + "'이 없어 " + state.task + "를 표시한다.");
-    if (q.cond && q.cond !== state.cond && state.tab === "context") out.push("요청한 조건 '" + q.cond + "'이 없어 " + state.cond + "를 표시한다.");
+    if (q.task && q.task !== state.task && q.legacy) out.push("요청한 과제 '" + q.task + "'이 없어 " + state.task + "를 표시한다.");
+    if (q.cond && q.cond !== state.cond && q.legacy) out.push("요청한 조건 '" + q.cond + "'이 없어 " + state.cond + "를 표시한다.");
     return out.length ? '<div class="callout warn" role="status"><strong>주소 확인.</strong> ' + out.map(esc).join(" ") + "</div>" : "";
   }
 
@@ -417,6 +388,11 @@
     if (!e) return "";
     const s = e.status;
     if (isValid(s)) return "";
+    if (isJudging(s)) {
+      const p = e.progress || {};
+      return '<div class="callout warn judging" role="note"><strong>독립 판정 진행 중 — 수치는 잠정값.</strong> 실행 ' + esc(p.attempted) + "/" + esc(p.planned) +
+        " 슬롯 완료 · 독립 판정 " + esc(p.evaluated) + "/" + esc(p.planned) + " 슬롯. 판정 전 슬롯은 결측으로 두고 채우지 않으며, 대비(효과 크기)는 과제의 모든 반복이 판정된 경우에만 계산한다.</div>";
+    }
     if (isInvalid(s)) return '<div class="callout crit" role="alert"><strong>무효 실험 (' + esc(s) + ").</strong> " + esc(e.status_reason || "") +
       " 연구 질문의 근거로 쓰지 않는다" + (e.report_ref ? " (" + esc(e.report_ref) + ")" : "") + ".</div>";
     const p = e.progress || {};
@@ -435,14 +411,14 @@
 
   // ------------------------------------------------------------------ overview
   const ARCH_NODES = [
-    { id: "in", owner: "aah", on: "ABCDE", t: "개발 과제·저장소 입력", v: { all: "공개 과제 원본 → 격리된 작업 사본" }, go: { tab: "graph", gmode: "repo" } },
+    { id: "in", owner: "aah", on: "ABCDE", t: "개발 과제·저장소 입력", v: { all: "공개 과제 원본 → 격리된 작업 사본" }, go: { tab: "replay", sub: "graph" } },
     { id: "cfg", owner: "aah", on: "ABCDE", t: "실행 조건 설정", v: { all: "Condition Resolver · A–E 정책", A: "A — 보조 정보 없음 (NONE)", B: "B — 초기 DEFAULT", C: "C — 초기 DCC", D: "D — 초기 DEFAULT", E: "E — 초기 DCC" }, go: { tab: "benchmark" } },
     { id: "codex", owner: "codex", on: "ABCDE", t: "Codex 실행", v: { all: "코드 탐색·수정 · codex exec --json" }, go: { tab: "replay" } },
     { id: "obs", owner: "aah", on: "ABCDE", t: "실행 관측·공개 검사", v: { all: "증거 원장 기록 · 고정 검사 직접 실행" }, go: { tab: "replay" } },
     { id: "det", owner: "aah", on: "ABCDE", t: "실패 감지", v: { all: "T1 반복 · T2 정체 · T3 회귀 · T4 · T5", A: "A — 감지돼도 외부 개입 없음" }, go: { tab: "replay" } },
-    { id: "dia", owner: "aah", on: "BCDE", t: "원인 진단", v: { all: "B·C 일반(FLAT) / D·E 그래프(GRAPH)", B: "일반 진단 (FLAT) · 그래프 호출 0", C: "일반 진단 (FLAT) · 그래프 호출 0", D: "그래프 진단 · 코드↔실행 증거 연결", E: "그래프 진단 · 코드↔실행 증거 연결" }, go: { tab: "graph", gmode: "diag" } },
+    { id: "dia", owner: "aah", on: "BCDE", t: "원인 진단", v: { all: "B·C 일반(FLAT) / D·E 그래프(GRAPH)", B: "일반 진단 (FLAT) · 그래프 호출 0", C: "일반 진단 (FLAT) · 그래프 호출 0", D: "그래프 진단 · 코드↔실행 증거 연결", E: "그래프 진단 · 코드↔실행 증거 연결" }, go: { tab: "replay", sub: "graph" } },
     { id: "str", owner: "aah", on: "BCDE", t: "복구 전략 선택", v: { all: "일반 재시도 / 유형별 전략", B: "GENERIC_RETRY (설계값)", C: "GENERIC_RETRY (설계값)", D: "유형별 · 근거 부족 시 일반 재시도", E: "유형별 · 근거 부족 시 일반 재시도" }, go: { tab: "replay" } },
-    { id: "ctx", owner: "aah", on: "BCDE", t: "보조 컨텍스트 구성", v: { all: "B·D DEFAULT / C·E DCC", B: "DEFAULT — 공통 최소 근거", D: "DEFAULT — 공통 최소 근거", C: "DCC — 점수·중복 제거·예산 선택", E: "DCC — 점수·중복 제거·예산 선택" }, go: { tab: "context" } },
+    { id: "ctx", owner: "aah", on: "BCDE", t: "보조 컨텍스트 구성", v: { all: "B·D DEFAULT / C·E DCC", B: "DEFAULT — 공통 최소 근거", D: "DEFAULT — 공통 최소 근거", C: "DCC — 점수·중복 제거·예산 선택", E: "DCC — 점수·중복 제거·예산 선택" }, go: { tab: "replay", sub: "context" } },
     { id: "fin", owner: "aah", on: "ABCDE", t: "최종 패치 확정", v: { all: "완료 선언·상한 도달 시 고정" }, go: { tab: "replay" } },
     { id: "ev", owner: "eval", on: "ABCDE", t: "독립 평가", v: { all: "비공개 기능·회귀·지침 검사" }, go: { tab: "benchmark" } },
     { id: "an", owner: "eval", on: "ABCDE", t: "결과 분석", v: { all: "동결 분석 · 과제 군집 bootstrap" }, go: { tab: "benchmark" } },
@@ -552,16 +528,33 @@
       '<h3 class="sub">왜 Codex인가</h3><p>Codex CLI는 비대화식 실행(<code>codex exec --json</code>)에서 명령·파일 변경·사용량을 구조화된 이벤트로 내보내고, 같은 세션에 후속 턴을 보낼 수 있다(<code>exec resume</code>). 그래서 모델 내부를 건드리지 않고 실행을 관측하고 복구 지시를 전달할 수 있다. 이 프로젝트에서 Codex는 실제 실행 엔진이자 실험 대상이다.</p>';
   }
 
+  // Graph diagnoses of an experiment's live runs: how many reached code through a cross-graph edge and how many
+  // produced a typed strategy instead of the generic fallback.
+  function graphStats(e) {
+    const out = { calls: 0, linked: 0, candidates: 0, typed: 0 };
+    Object.values((e && e.runs) || {}).forEach((r) => (r.interventions || []).forEach((iv) => {
+      if (!iv.graph) return;
+      out.calls += 1;
+      const gd = iv.graph_detail || {};
+      if ((gd.edges || []).some((x) => x.cross)) out.linked += 1;
+      if (((gd.trace || {}).candidates || []).length) out.candidates += 1;
+      if (iv.strategy && iv.strategy !== "GENERIC_RETRY") out.typed += 1;
+    }));
+    return out;
+  }
+  const repsOf = (e) => ((e && e.meta) || {}).repetitions || "N/A";
+  const scaleOf = (e) => Object.keys((e && e.tasks) || {}).length + "과제 × " + repsOf(e) + "회 반복";
+
   function techTable(state, st) {
     const e = exp(primaryExp(state));
     const dccList = e ? Object.values(e.runs || {}).flatMap((r) => (r.context || []).filter((p) => p.policy === "DCC")) : [];
     const dccDecisions = dccList.reduce((a, p) => a + (p.decisions || []).length, 0);
-    const syn = st.synth.reduce((a, x) => a + Object.values(x.runs || {}).filter((r) => (r.interventions || []).some((iv) => iv.strategy && iv.strategy !== "GENERIC_RETRY")).length, 0);
+    const gs = graphStats(e);
     const rows = [
       ["Harness Engineering", "Codex 실행 환경과 외부 제어 — 격리 작업 사본, 이벤트 증거 원장, 상태 머신, 조건 resolver", "runtime/ · workspace/ · workflow/ · evidence/", "라이브 " + fmt(st.ran) + "회 실행", { tab: "replay" }],
-      ["Context Engineering", "관련 정보의 동적 선별 — 관련성·유효성·범위·실패 점수, 중복 병합, 예산 안 선택", "context/", "DCC 패키지 " + fmt(dccList.length) + "개 · 근거 " + fmt(dccDecisions) + "건", { tab: "context" }],
-      ["Graph Engineering", "코드 구조와 실행 증거의 연결 — 검증된 근거로만 연결, 제한 탐색으로 원인 후보(가설)", "graphs/ · diagnosis/graph.py", "과제 그래프 " + repoTasks().length + "개 · 합성 유형별 전략 " + syn + "건", { tab: "graph", gmode: "repo" }],
-      ["Loop Engineering", "실패 감지 후 선택적 복구 — T1–T5 감지, 전략 선택, 최대 2회, 새 관측 필수", "diagnosis/detector.py · recovery/ · workflow/", "개입 " + fmt(st.recov) + "회 · 독립 PASS " + fmt(st.recovPass) + "건", { tab: "replay" }],
+      ["Context Engineering", "관련 정보의 동적 선별 — 관련성·유효성·범위·실패 점수, 중복 병합, 예산 안 선택", "context/", "DCC 패키지 " + fmt(dccList.length) + "개 · 근거 " + fmt(dccDecisions) + "건", { tab: "replay", sub: "context" }],
+      ["Graph Engineering", "코드 구조와 실행 증거의 연결 — 검증된 근거로만 연결, 제한 탐색으로 원인 후보(가설)", "graphs/ · diagnosis/graph.py", "그래프 진단 " + fmt(gs.calls) + "회 · 교차 연결 " + fmt(gs.linked) + "회 · 유형별 전략 " + fmt(gs.typed) + "회", { tab: "replay", sub: "graph" }],
+      ["Loop Engineering", "실패 감지 후 선택적 복구 — T1–T5 감지, 전략 선택, 최대 2회, 새 관측 필수", "diagnosis/detector.py · recovery/ · workflow/", "복구 전달 " + fmt(st.recov) + "회 · 개입 실행 " + fmt(st.ivRuns) + "건 중 독립 PASS " + fmt(st.ivPass) + "건", { tab: "replay" }],
     ];
     return '<h3 class="sub">핵심 기술과 구현 모듈</h3>' + table(["기술", "역할", "모듈 (src/aah/)", "기록", ""], rows.map(([t, d, m, v, g]) =>
       ["<strong>" + esc(t) + "</strong>", esc(d), "<code>" + esc(m) + "</code>", esc(v), linkTo(state, g, "보기", "nowrap")]));
@@ -576,28 +569,28 @@
     const cps = COND.filter((c) => cm[c] && isNum(cm[c].cps_tokens));
     const lo = cps.slice().sort((a, b) => cm[a].cps_tokens - cm[b].cps_tokens)[0], hi = cps.slice().sort((a, b) => cm[b].cps_tokens - cm[a].cps_tokens)[0];
     const cts = e.contrasts || [];
-    const graphCalls = Object.values(d.graph_use || {}).reduce((a, b) => a + b, 0);
-    const v1 = st.invalid.map(exp).find((x) => x && x.derived && x.derived.commands);
+    const gs = graphStats(e);
     const par = d.parity || {};
-    const meta = e.meta || {};
+    const judging = isJudging(e.status);
+    const decided = cts.filter((x) => isNum(x.ci_lower) && (x.ci_lower > 0 || x.ci_upper < 0));
+    const blocked = cts.filter((x) => x.interpretation_status === "NO_COMPLETE_BLOCKS").length;
     const done = [
-      ["실제 Codex 기반 통제 비교 실험", label(pid) + " " + fmt(st.ran) + "회 실행·독립 판정 " + fmt(st.judged) + "건, 결측 " + fmt(st.planned - st.judged), { tab: "benchmark" }],
-      ["A–E 성공률·실행 효율 측정", COND.filter((c) => cm[c]).map((c) => c + " " + cm[c].successes + "/" + cm[c].valid).join(" · ") +
+      ["실제 저장소 과제에서 Codex 통제 비교", label(pid) + " · " + scaleOf(e) + " · " + fmt(st.ran) + "회 실행 · 독립 판정 " + fmt(st.judged) + "/" + fmt(st.planned) + (judging ? " (진행 중)" : ""), { tab: "benchmark" }],
+      ["A–E 성공률·실행 효율 측정", COND.filter((c) => cm[c]).map((c) => c + " " + cm[c].successes + "/" + cm[c].valid).join(" · ") + (judging ? " (판정된 실행 기준, 잠정)" : "") +
         (lo ? ", 성공당 토큰 " + lo + " " + fmt(cm[lo].cps_tokens) + " ~ " + hi + " " + fmt(cm[hi].cps_tokens) : ""), { tab: "benchmark" }],
-      ["적응형 복구 루프 동작", "라이브 개입 " + fmt(st.recov) + "회 전달, 그중 " + fmt(st.recovPass) + "건 독립 PASS. 합성 검증에서 RELOCALIZE·REVIEW_REGRESSION 동작", { tab: "replay" }],
+      ["적응형 복구 루프 동작", "복구 지시를 받은 실행 " + fmt(st.ivRuns) + "건(전달 " + fmt(st.recov) + "회) · 독립 판정 " + fmt(st.ivJudged) + "건 중 PASS " + fmt(st.ivPass) + "건", { tab: "replay" }],
+      ["그래프 진단 동작", "라이브 그래프 진단 " + fmt(gs.calls) + "회 중 코드↔실행 교차 연결 " + fmt(gs.linked) + "회 · 원인 후보 도달 " + fmt(gs.candidates) + "회 · 유형별 전략 " + fmt(gs.typed) + "회", { tab: "replay", sub: "graph" }],
       ["정책 격리 재확인", "B/D·C/E 최초 메시지 바이트 동일 " + fmt(par.B_equals_D) + "/" + fmt(par.tasks) + " · " + fmt(par.C_equals_E) + "/" + fmt(par.tasks) + " 과제", { tab: "benchmark" }],
-      ["실행 환경 결함 발견·수정", v1 ? label(v1.experiment_id) + " 셸 명령 " + fmt(v1.derived.commands.exit_nonzero) + "/" + fmt(v1.derived.commands.total) + " 실패 → 무효 판정·보존 → " + label(pid) + " 재실행" : "기록 없음", { tab: "benchmark" }],
     ];
     const open = [
-      ["정책별 효과 크기는 결론 전", "대비 " + cts.length + "개 모두 95% 구간이 0을 포함하거나 구간이 없다 (" + Object.keys(e.tasks || {}).length + "과제 × " + (meta.repetitions || "N/A") + "회, A도 " + (cm.A ? cm.A.successes + "/" + cm.A.valid : "N/A") + " 해결)",
-        "반복 수·과제 수를 늘려 사전 등록한 대비를 다시 측정", { tab: "benchmark" }],
-      ["라이브 실행에서 그래프 근거 연결 미발생", "라이브 그래프 진단 " + fmt(graphCalls) + "회는 공개 검사가 suite 단위라 테스트 ID·frame 연결이 없어 일반 재시도로 처리됐다",
-        "공개 검사 결과를 테스트 함수·frame 단위로 기록", { tab: "graph", gmode: "diag" }],
+      judging ? ["독립 판정 진행 중", "대비 " + cts.length + "개 중 " + blocked + "개는 아직 판정이 모두 끝난 과제 블록이 없어 계산하지 않았다", "판정 완료 후 같은 분석을 다시 실행해 값만 갱신", { tab: "benchmark" }]
+        : decided.length ? ["구간이 0을 벗어난 대비 " + decided.length + "개", decided.map((x) => x.contrast_id).join(", ") + " — 탐색적 규모", "다른 과제·반복으로 재현", { tab: "benchmark" }]
+          : ["정책별 효과 크기는 결론 전", "대비 " + cts.length + "개 모두 95% 구간이 0을 포함하거나 구간이 없다 (" + scaleOf(e) + ")", "과제 수를 늘려 사전 등록한 대비를 다시 측정", { tab: "benchmark" }],
       ["공통 실패 체크포인트(P-R2)·ablation", "이번 실험 범위에서는 실행하지 않았다 (미측정)", "체크포인트 복구율과 AB1–AB4 측정", { tab: "benchmark" }],
     ];
     const bars = COND.filter((c) => cm[c]).map((c) => '<div class="mrow"><span>' + condChip(c) + '</span><span class="mtrack"><span class="mfill c-' + c + '" style="width:' +
       (cm[c].valid ? (cm[c].successes / cm[c].valid * 100).toFixed(1) : 0) + '%"></span></span><span class="mval">' + esc(cm[c].successes + "/" + cm[c].valid) + "</span></div>").join("");
-    return '<div class="rd"><div><h3 class="sub">조건별 성공 (독립 판정)</h3>' + bars + "</div>" +
+    return '<div class="rd"><div><h3 class="sub">조건별 성공 (독립 판정' + (judging ? " · 잠정" : "") + ")</h3>" + bars + "</div>" +
       '<div><h3 class="sub">구현·측정된 것</h3><ul class="plain">' + done.map(([t, x, g]) => "<li><strong>" + esc(t) + "</strong> — " + esc(x) + " " + linkTo(state, g, "근거", "more") + "</li>").join("") + "</ul></div>" +
       '<div><h3 class="sub">현재 한계와 다음 단계</h3><ul class="plain">' + open.map(([t, x, n, g]) => "<li><strong>" + esc(t) + "</strong> — " + esc(x) + '. <span class="muted">다음 단계: ' + esc(n) + "</span> " + linkTo(state, g, "근거", "more") + "</li>").join("") + "</ul></div></div>";
   }
@@ -613,8 +606,10 @@
     const m = e.meta, b = m.budget || {};
     return kv([
       ["모델 / runtime", esc([m.model.model_id, "추론 " + m.model.reasoning_effort, m.model.adapter + " " + m.model.runtime_version, m.model.session_mode].join(" · "))],
+      ...(m.benchmark ? [["과제 출처", esc(m.benchmark + " · 과제별 Docker 이미지 · 동결 " + ((m.freeze || {}).decision || ""))]] : []),
       ["프로토콜 / 반복", esc((m.protocol || "N/A") + " / " + (m.repetitions || "N/A") + "회")],
-      ["턴 상한", esc("총 " + fmt(b.max_total_turns) + " (최초 " + fmt(b.max_initial_turns) + " + 복구 " + fmt(b.max_recovery_turns) + "), 슬롯당 복구 " + fmt(b.recovery_turns_per_eligible_slot) + "회")],
+      b.max_turns_by_condition ? ["턴 상한 (실행당)", esc(Object.entries(b.max_turns_by_condition).map(([c, t]) => c + " " + t + "턴 (복구 " + ((b.max_recoveries_by_condition || {})[c] || 0) + ")").join(" · "))]
+        : ["턴 상한", esc("총 " + fmt(b.max_total_turns) + " (최초 " + fmt(b.max_initial_turns) + " + 복구 " + fmt(b.max_recovery_turns) + "), 슬롯당 복구 " + fmt(b.recovery_turns_per_eligible_slot) + "회")],
       ["실행 한도", esc("실행당 " + secs(b.wall_ms_per_run) + " · 턴당 " + secs(b.native_turn_ms) + " · 정리 예비 " + secs(b.cleanup_reserve_ms))],
       ["보조 정보 상한", esc(fmt(b.supplement_cap) + " 추정 토큰 (B–E 공통)")],
       ["토큰 한도 방식", esc(b.token_limit_mode || "N/A") + ' <span class="muted">(관측만, 강제 아님)</span>'],
@@ -628,16 +623,17 @@
     const pid = pk.exp;
     const ve = exp(st.valid[0]);
     const design = ve ? Object.keys(ve.tasks || {}).length + "과제 × " + st.conds.size + "조건 × " + ((ve.meta || {}).repetitions || "N/A") + "회" : "";
-    const t = st.tests;
     const stat = (v, l, tip) => '<div class="stat" title="' + esc(tip) + '"><div class="value">' + esc(v) + '</div><div class="label">' + esc(l) + "</div></div>";
     const run = (r) => (r ? r.task_id + " · " + COND_LABEL[r.condition] : "");
     const links = [
-      [pk.ok ? nav(state, { tab: "replay", exp: pid, case: pid + "|" + pk.ok.run_id, step: "0" }) : null, "play", "복구 Replay", "실패 감지 → 복구 지시 → 재실행을 실제 기록으로 재생",
+      [pk.ok ? nav(state, { tab: "replay", exp: pid, case: pid + "|" + pk.ok.run_id, step: "0" }) : null, "play", "Trajectory 분석", "실패 감지 → 복구 지시 → 재실행의 궤적을 실제 기록으로 단계별 분석",
         pk.ok ? "열리는 사례: " + run(pk.ok) + " → PASS (개입 후 성공, 같은 과제에 실패 사례가 있는 DCC 실행)" : ""],
-      [pk.graphLive ? nav(state, { tab: "graph", gmode: "diag", graph: pk.graphLive.key }) : pk.repo ? nav(state, { tab: "graph", gmode: "repo", rtask: pk.repo.task_id }) : null, "graph", "그래프 진단",
-        "코드 구조와 실행 증거를 이어 원인 후보를 찾는 과정", pk.graphLive ? "열리는 사례: 라이브 그래프 진단 기록" : ""],
-      [pk.dcc ? nav(state, { tab: "context", exp: pid, task: pk.dcc.task_id, cond: pk.dcc.condition }) : null, "layers", "컨텍스트 최적화", "Codex에 보낼 보조 정보를 점수·예산으로 선별",
+      [pk.graphLive ? nav(state, { tab: "replay", exp: pid, case: pid + "|" + pk.graphLive.run.run_id, sub: "graph", giv: pk.graphLive.iv.intervention_id }) : null, "graph", "그래프 진단",
+        "Trajectory 분석 안에서 · 코드 구조와 실행 증거를 이어 원인 후보를 찾는 과정", pk.graphLive ? "열리는 사례: " + run(pk.graphLive.run) + " · 그래프 진단 기록" : ""],
+      [pk.dcc ? nav(state, { tab: "replay", exp: pid, case: pid + "|" + pk.dcc.run_id, sub: "context" }) : null, "layers", "컨텍스트 최적화 (DCC)", "Trajectory 분석 안에서 · Codex에 보낼 보조 정보를 점수·예산으로 선별",
         pk.dcc ? "열리는 사례: " + run(pk.dcc) + " (선택·제외가 모두 있는 복구 DCC 패키지)" : ""],
+      [pk.ok ? nav(state, { tab: "compare", exp: pid, left: pid + "|" + pk.ok.run_id }) : null, "cols", "두 실행 비교", "같은 과제를 두 조건이 어떻게 다르게 풀었나 — 단계별 요약",
+        pk.ok ? "열리는 사례: " + run(pk.ok) + " vs 같은 과제·회차의 " + COND_LABEL[PARTNER[pk.ok.condition]] : ""],
       [nav(state, { tab: "benchmark", exp: pid }), "chart", "실험 결과", "A–E 다섯 정책의 성공률·비용 비교와 한계", label(pid) + " 결과"],
     ];
     const e = exp(pid);
@@ -647,15 +643,16 @@
       '<section class="ov-intro"><h1>Adaptive Agent Harness</h1><strong>Codex를 위한 검증 가능한 적응형 실행 환경</strong>' +
       '<p class="desc">AI 에이전트의 자율성을 활용하면서 실행 과정과 결과의 검증 가능성을 확보합니다.</p>' + fold("프로젝트 소개", aboutBody(state), { cls: "ovfold" }) + "</section>" +
       '<section class="stats" aria-label="핵심 성과 지표">' +
-      stat(fmt(st.judged), "실제 Codex 실행 · 독립 판정", (st.valid.map(label).join(", ") || "유효 실험 없음") + (design ? " · " + design : "") + " · 독립 판정 " + st.judged + "/" + st.planned) +
+      stat(fmt(st.ran), "실제 Codex 실행 (SWE-bench-Live)", (st.valid.map(label).join(", ") || "표시할 실험 없음") + (design ? " · " + design : "") + " · 실행 " + st.ran + "/" + st.planned) +
       stat(fmt(st.conds.size), "비교 정책 (A–E)", COND.filter((c) => st.conds.has(c)).map((c) => COND_LABEL[c]).join(" · ")) +
-      stat(fmt(st.recov) + " → " + fmt(st.recovPass), "복구 개입 → 독립 PASS", "실패를 감지해 후속 턴으로 복구 지시를 보낸 실행 " + st.recov + "건 중 독립 평가 통과 " + st.recovPass + "건") +
-      stat(t ? fmt(t.passed) : "—", "자동 테스트 통과", t ? "release 검증 기록 " + (st.testsOn || "") + " · 실패 " + t.failed : "이 데이터 기준에 검증 기록 없음") + "</section>" +
+      stat(fmt(st.ivRuns) + " → " + fmt(st.ivPass), "복구 개입 실행 → 독립 PASS", "실패를 감지해 복구 지시를 보낸 실행 " + fmt(st.ivRuns) + "건(복구 전달 " + fmt(st.recov) + "회) · 그중 독립 판정 " + fmt(st.ivJudged) + "건, PASS " + fmt(st.ivPass) + "건" + (st.ivJudged < st.ivRuns ? " · 나머지는 판정 대기" : "")) +
+      stat(fmt(st.judged) + " / " + fmt(st.planned), "독립 판정 완료", "큐레이터가 고정 패치를 비공개 검사로 판정한 슬롯 수" + (st.judged < st.planned ? " · 진행 중 (나머지는 결측으로 표시)" : "")) + "</section>" +
       '<section class="sec"><h2>시스템 동작 방식</h2>' + flowSvg() + fold("상세 구조 · 조건별 단계 · 구현 모듈", archBox(state) + techTable(state, st), { cls: "ovfold archfold" }) + "</section>" +
       '<section class="sec"><h2>핵심 기능 탐색</h2><div class="links">' + links.map(([href, ic, title, desc, tip]) => (href ? '<a class="qlink" href="' + esc(href) + '" title="' + esc(tip) + '">' : '<div class="qlink off">') +
         icon(ic, "li") + "<span><strong>" + esc(title) + "</strong><small>" + esc(desc) + "</small></span>" + icon("arrow", "la") + (href ? "</a>" : "</div>")).join("") + "</div></section>" +
-      '<section class="sec result"><h2>연구 결과</h2><p>' + (e && e.conditions ? "실제 Codex 비교 실험을 완료하고 적응형 복구 시스템의 동작을 검증했습니다. 탐색적 실험에서 정책의 성능 개선 효과는 입증되지 않았으며, 후속 개선에 필요한 기술적 원인을 확인했습니다."
-        : "이 데이터 기준의 주 실험은 결과가 아직 확정되지 않았습니다.") + "</p>" +
+      '<section class="sec result"><h2>연구 결과</h2><p>' + (!e || !e.conditions ? "이 데이터 기준의 주 실험은 결과가 아직 확정되지 않았습니다."
+        : isJudging(e.status) ? "SWE-bench-Live 실제 저장소 과제에서 A–E 다섯 정책의 Codex 실행 " + fmt(st.ran) + "회를 마쳤고, 독립 판정이 진행 중입니다 (" + fmt(st.judged) + "/" + fmt(st.planned) + "). 아래 수치는 판정된 실행만으로 계산한 잠정값이며 판정이 끝나면 같은 분석으로 갱신됩니다."
+          : "SWE-bench-Live 실제 저장소 과제에서 A–E 다섯 정책을 비교했습니다. 정책 간 차이의 결론은 실험 결과 화면의 95% 구간을 따릅니다.") + "</p>" +
       '<a class="audit-link" href="' + esc(nav(state, { tab: "benchmark", exp: pid })) + '">조건별 결과·한계·검증 보기' + icon("out", "lo") + "</a>" + fold("결과 요약 자세히", resultDetail(state, st), { cls: "ovfold" }) + "</section>" +
       '</article><p class="ov-foot">데이터: ' + esc(basis) + (C().data_updated_at ? " · 마지막 갱신 " + esc(stamp(C().data_updated_at)) : "") + "</p>";
   }
@@ -688,12 +685,13 @@
 
   // The main limitations, stated next to the results they qualify.
   function limitsPanel(state, e) {
-    const gu = (e.derived || {}).graph_use || {};
+    const gs = graphStats(e);
+    const p = e.progress || {};
     const key = [
-      ["규모", Object.keys(e.tasks || {}).length + "과제 × " + ((e.meta || {}).repetitions || "N/A") + "회 반복이라 조건 간 차이가 과제 1–2개의 판정 차이와 같고, 모델 비결정성과 구분되지 않는다."],
-      ["라이브에서 그래프 기반 복구 미활성", "라이브 그래프 진단 " + fmt(Object.values(gu).reduce((a, b) => a + b, 0)) + "회 모두 코드↔실행 교차 연결 0 → 일반 재시도로 대체. 공개 검사가 suite 단위로만 기록돼 테스트·코드 위치를 이을 근거가 없었다."],
+      ["규모", scaleOf(e) + " (저장소 " + new Set(Object.values(e.tasks || {}).map((t) => t.repo_id)).size + "개)라 과제 군집 bootstrap 구간이 넓고, 과제 1–2개의 판정 차이가 모델 비결정성과 구분되지 않을 수 있다."],
+      ["그래프 진단의 실제 사용", "라이브 그래프 진단 " + fmt(gs.calls) + "회 중 코드↔실행 교차 연결 " + fmt(gs.linked) + "회, 원인 후보 도달 " + fmt(gs.candidates) + "회, 유형별 전략 " + fmt(gs.typed) + "회. 나머지는 근거 부족으로 일반 재시도로 대체됐다."],
       ["미측정 연구 질문", "RQ2(공통 실패 체크포인트 복구율)와 RQ4(구성 요소 ablation)는 실행하지 않았다."],
-    ];
+    ].concat(isJudging(e.status) ? [["독립 판정 진행 중", "판정 " + fmt(p.evaluated) + "/" + fmt(p.planned) + " 슬롯. 판정 전 슬롯은 결측으로 두며, 현재 수치는 판정이 끝나면 바뀐다."]] : []);
     return panel("주요 한계", '<div class="keylim">' + key.map(([t, d]) => '<div class="kl">' + icon("alert") + "<div><strong>" + esc(t) + "</strong><p>" + esc(d) + "</p></div></div>").join("") + "</div>" +
       (e.derived && isNum(e.derived.public_pass_private_fail) && e.derived.public_pass_private_fail ? '<p class="small">실패 중 ' + fmt(e.derived.public_pass_private_fail) +
         "건은 공개 검사 PASS·독립 판정 FAIL이다. 공개 검사가 놓친 요구가 있었다는 뜻이며, 결과를 보고 과제를 빼지 않았다.</p>" : "") +
@@ -706,19 +704,15 @@
     const st = releaseStats(state);
     const s = e.slots || [];
     const par = (e.derived || {}).parity || {};
-    const v1 = st.invalid.map(exp).find((x) => x && x.derived && x.derived.commands);
-    const r = release(state.release);
-    const rec = r ? r.verification : null;
-    const step = (id) => (rec && rec.steps ? rec.steps.find((x) => x.id === id) : null);
-    const freeze = step("freeze_v2");
+    const fz = (e.meta || {}).freeze || {};
     const rows = [
       ["실행과 판정", fmt(s.filter((x) => x.selected_run_id).length) + "/" + fmt(s.length) + " 슬롯 실제 실행 · 독립 판정 " + fmt(s.filter((x) => x.evaluation_status).length) + "건 (성공 " + fmt(s.filter((x) => x.y === 1).length) + " · 실패 " + fmt(s.filter((x) => x.y === 0).length) + ") · 결측 " + fmt(s.length - s.filter((x) => x.evaluation_status).length) + "건"],
       ["정책 격리", "같은 입력이면 B/D, C/E 첫 메시지가 바이트 단위로 같음: " + fmt(par.B_equals_D) + "/" + fmt(par.tasks) + " · " + fmt(par.C_equals_E) + "/" + fmt(par.tasks) + " 과제. A/B/C 그래프 호출 0, A/B/D DCC 호출 0"],
-      ["무효 처리한 첫 실험", v1 ? label(v1.experiment_id) + ": 에이전트 셸 명령 " + fmt(v1.derived.commands.exit_nonzero) + "/" + fmt(v1.derived.commands.total) + "건이 실행 환경 결함으로 실패 → 무효로 보존하고 같은 조건으로 " + label(e.experiment_id) + " 재실행" : "없음"],
-      ["사전 동결·재현", (freeze ? esc(freeze.result_line.split(" ")[0]) + " · " : "") + "분석은 실행 전에 동결한 설정 그대로 · 자동 테스트 " + (st.tests ? fmt(st.tests.passed) + "개 통과" : "기록 없음")],
+      ["사전 동결", "과제·조건·반복·예산·슬롯 규칙·분석 설정을 실행 전에 동결 (" + (fz.decision || "N/A") + ", " + (fz.path || "") + " SHA-256 " + short(fz.sha256, 12) + "…) · 분석은 그 설정 그대로"],
+      ["판정 분리", "고정 패치를 에이전트가 볼 수 없는 큐레이터 키트의 비공개 검사로 판정 · 판정은 실행·복구 정책에 돌아가지 않음"],
     ];
     return panel("결과를 믿을 수 있는 근거", kv(rows.map(([k, v]) => [k, esc(v)])) +
-      '<p class="small">공개 자료만으로 다시 계산해 대조: <code>python -m analysis.submission_bundle verify-public</code> · 데이터 SHA-256 ' + (D && D.bundleSha ? hashShort(D.bundleSha, 12) : '<span class="muted">페이지 메타데이터</span>') + "</p>" +
+      '<p class="small">공개 자료만으로 다시 계산해 대조: <code>python -m analysis.public_export verify</code> · 데이터 SHA-256 ' + (D && D.bundleSha ? hashShort(D.bundleSha, 12) : '<span class="muted">페이지 메타데이터</span>') + "</p>" +
       (runSettings(state) ? fold("실행 설정 (동결 기준) — 모델 · 턴 · 시간 · 보조 정보 상한", runSettings(state)) : ""));
   }
 
@@ -728,17 +722,20 @@
     if (!e) return parts.join("") + panel("데이터 없음", "<p>선택한 실험의 기록이 없다.</p>");
     if (!e.conditions) return parts.join("") + panel("결과 미확정", "<p>이 실험은 진행 중이거나 분석 전이라 조건별 지표와 효과 크기를 표시하지 않는다.</p>");
     const cm = e.conditions;
+    const judging = isJudging(e.status);
     const conds = COND.filter((c) => cm[c]);
     const meta = e.meta || {};
     const nTasks = Object.keys(e.tasks || {}).length;
     parts.push('<p class="scope">' + esc(label(state.exp) + " · " + nTasks + "과제 × " + conds.length + "조건 × " + (meta.repetitions || "N/A") + "회 반복 (저장소 " +
-      new Set(Object.values(e.tasks || {}).map((t) => t.repo_id)).size + "개) · 탐색적 규모") + "</p>");
+      new Set(Object.values(e.tasks || {}).map((t) => t.repo_id)).size + "개) · " + ((meta.benchmark || "") ? meta.benchmark + " · " : "") + "탐색적 규모") + "</p>");
     parts.push('<ul class="condlist" aria-label="비교한 다섯 정책">' + conds.map((c) => "<li><span>" + condChip(c) + " <strong>" + esc(COND_NAME[c]) + '</strong></span><span class="muted">' + esc(COND_DESC[c]) + "</span></li>").join("") + "</ul>");
     const allCts = (e.contrasts || []).filter((x) => x.unit === "pp" || isNum(x.effect));
     const decided = allCts.filter((x) => isNum(x.ci_lower) && (x.ci_lower > 0 || x.ci_upper < 0));
-    parts.push('<div class="callout verdict"><strong>' + (decided.length ? "구간이 0을 벗어난 대비 " + decided.length + "개" : "결론: 정책 간 차이는 아직 확인되지 않았다.") + "</strong> " +
-      esc(decided.length ? decided.map((x) => x.contrast_id).join(", ") + " — 탐색적 규모이므로 재현이 필요하다." :
-        "비교한 대비 " + allCts.length + "개 모두 95% 구간이 0을 포함하거나 구간이 없다. " + nTasks + "과제 × " + (meta.repetitions || "N/A") + "회 규모에서는 과제 1–2개의 판정 차이가 모델 비결정성과 구분되지 않는다.") + "</div>");
+    const blocked = (e.contrasts || []).filter((x) => x.interpretation_status === "NO_COMPLETE_BLOCKS").length;
+    parts.push('<div class="callout verdict"><strong>' + (judging ? "독립 판정 진행 중 — 결론 전." : decided.length ? "구간이 0을 벗어난 대비 " + decided.length + "개" : "결론: 정책 간 차이는 아직 확인되지 않았다.") + "</strong> " +
+      esc(judging ? "조건별 성공은 판정된 실행만 센 잠정값이다. 대비 " + (e.contrasts || []).length + "개 중 " + blocked + "개는 모든 조건·반복이 판정된 과제가 아직 없어 계산하지 않았다." :
+        decided.length ? decided.map((x) => x.contrast_id).join(", ") + " — 탐색적 규모이므로 재현이 필요하다." :
+        "비교한 대비 " + allCts.length + "개 모두 95% 구간이 0을 포함하거나 구간이 없다. " + nTasks + "과제 × " + (meta.repetitions || "N/A") + "회 규모에서는 과제 1–2개의 판정 차이가 모델 비결정성과 구분되지 않을 수 있다.") + "</div>");
 
     // condition design
     const yes = (t) => '<span class="yes">' + icon("check", "sm") + esc(t) + "</span>";
@@ -750,7 +747,7 @@
         p.diagnosis === "GRAPH" ? yes("그래프 진단") : p.diagnosis === "FLAT" ? no("일반 진단") : no()];
     });
     const recorded = conds.every((c) => conditionPolicy(e, c).recorded);
-    const cell = (c) => '<div class="ff-cell c-' + c + '"><span class="ff-name">' + condName(c) + '</span><span class="ff-val">' + esc(cm[c] ? cm[c].successes + "/" + cm[c].valid + " 성공" : "N/A") +
+    const cell = (c) => '<div class="ff-cell c-' + c + '"><span class="ff-name">' + condName(c) + '</span><span class="ff-val">' + esc(cm[c] ? cm[c].successes + "/" + cm[c].valid + " 성공" + (cm[c].missing ? " · 대기 " + cm[c].missing : "") : "N/A") +
       '</span><span class="ff-sub">' + esc(cm[c] && isNum(cm[c].cps_tokens) ? "성공당 " + fmt(cm[c].cps_tokens) + " 토큰" : "") + "</span></div>";
     const ctr = Object.fromEntries((e.contrasts || []).map((x) => [x.contrast_id, x]));
     const designHtml = '<div class="grid2 design"><div>' + table(["조건", "설명", "외부 복구", "보조 정보", "그래프 기반 진단"], design) +
@@ -764,7 +761,7 @@
 
     // charts
     const succ = hbars(conds.map((c) => ({ c, label: condName(c), value: cm[c].valid ? cm[c].successes / cm[c].valid : 0,
-      text: cm[c].successes + "/" + cm[c].valid + " 과제 · " + pct(cm[c].tsr_task_mean),
+      text: cm[c].successes + "/" + cm[c].valid + "\u00a0·\u00a0" + pct(cm[c].tsr_task_mean) + (cm[c].missing ? " (대기\u00a0" + cm[c].missing + ")" : ""),
       tip: COND_LABEL[c] + " · 성공 " + cm[c].successes + " · 실패 " + cm[c].failures + " · 결측 " + cm[c].missing + " · 평균 실행 " + secs(cm[c].mean_runtime_ms) })),
       { max: 1, ticks: [0, 0.25, 0.5, 0.75, 1], tickFmt: (t) => Math.round(t * 100) + "%", aria: "과제 성공률" });
     const cpsMax = Math.max(...conds.map((c) => cm[c].cps_tokens || 0), 1);
@@ -777,8 +774,8 @@
     const totBars = hbars(conds.map((c) => ({ c, label: condName(c), value: cm[c].model_tokens_total, text: fmt(cm[c].model_tokens_total),
       tip: COND_LABEL[c] + " · 실행당 평균 " + fmt(cm[c].mean_tokens_per_valid_run) + " 토큰 · 사용량 관측 " + (cm[c].token_coverage || "N/A") })),
       { max: totMax, ticks: [0, totMax / 2, totMax], tickFmt: fmt, aria: "총 모델 토큰" });
-    parts.push('<div class="grid2 charts">' + panel("과제 성공률", succ + '<p class="small muted">독립 평가(비공개 검사) 기준 · 성공 과제 수 / 전체 과제 수</p>') +
-      panel("성공당 토큰", cpsBars + '<p class="small muted">낮을수록 효율 · 실패한 실행의 토큰 포함 · 관측값(observe_only)</p>') + "</div>");
+    parts.push('<div class="grid2 charts">' + panel("과제 성공률" + (judging ? " (잠정)" : ""), succ + '<p class="small muted">독립 평가(비공개 검사) 기준 · 막대 = 성공 실행 / 판정된 실행 · 오른쪽 % = 과제별 성공률의 평균 · 대기 = 아직 판정되지 않은 실행 (결측)</p>') +
+      panel("성공당 토큰" + (judging ? " (잠정)" : ""), cpsBars + '<p class="small muted">낮을수록 효율 · 판정된 실행의 토큰 합 ÷ 성공 수 (실패한 실행의 토큰 포함) · 관측값(observe_only)</p>') + "</div>");
 
     // effects
     const pr = ["E-A", "E-B", "E-C", "E-D", "C-B", "D-B", "CTX_MAIN", "GRAPH_MAIN", "INTERACTION", "P-R3"].filter((k) => ctr[k]);
@@ -794,18 +791,22 @@
 
     // task matrix
     const tasks = Object.keys(e.tasks || {}).sort();
-    const mrows = tasks.map((t) => ['<strong>' + esc(t) + '</strong><br><span class="small muted">' + esc((e.tasks[t] || {}).repo_id + " · " + (e.tasks[t] || {}).task_family_id) + "</span>"].concat(conds.map((c) => {
-      const s = slotOf(e, t, c);
-      if (!s) return '<span class="muted">—</span>';
+    const mark = (t, c, s) => {
       const ok = s.y === 1, bad = s.y === 0;
-      const tip = t + " · " + COND_LABEL[c] + " · 1턴 공개 " + seen(s.first_turn_public) + " → 최종 공개 " + seen(s.final_public) + " · 독립 " + seen(s.evaluation_status) + " · 복구 " + (s.recoveries_delivered || 0) + " · 토큰 " + fmt(s.model_tokens);
-      const r = slotRun(e, t, c);
+      const v = s.evaluation_status;
+      const tip = t + " · " + COND_LABEL[c] + repTag(s) + " · 1턴 공개 " + seen(s.first_turn_public) + " → 최종 공개 " + seen(s.final_public) + " · 독립 " + (v || "판정 대기") + " · 복구 " + (s.recoveries_delivered || 0) + " · 토큰 " + fmt(s.model_tokens);
+      const r = s.selected_run_id ? (e.runs || {})[s.selected_run_id] : null;
       return '<a class="mcell ' + (ok ? "pass" : bad ? "fail" : "unk") + '" href="' + esc(nav(state, r ? { tab: "replay", case: state.exp + "|" + r.run_id, step: "0" } : { tab: "replay" })) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
-        (ok ? icon("check", "sm") + "PASS" : bad ? "✕ FAIL" : "N/A") + ((s.recoveries_delivered || 0) ? '<span class="rec" title="복구 전달">↻' + s.recoveries_delivered + "</span>" : "") +
-        (s.final_public === "PASS" && s.evaluation_status === "FAIL" ? '<span class="pp" title="공개 검사 PASS · 독립 판정 FAIL">공개✓</span>' : "") + "</a>";
+        (ok ? icon("check", "sm") + "PASS" : bad ? "✕ FAIL" : v ? esc(v) : "대기") + ((s.recoveries_delivered || 0) ? '<span class="rec" title="복구 전달">↻' + s.recoveries_delivered + "</span>" : "") +
+        (s.final_public === "PASS" && v === "FAIL" ? '<span class="pp" title="공개 검사 PASS · 독립 판정 FAIL">공개✓</span>' : "") + "</a>";
+    };
+    const mrows = tasks.map((t) => ['<strong>' + esc(t) + '</strong><br><span class="small muted">' + esc((e.tasks[t] || {}).repo_id + ((e.tasks[t] || {}).upstream_id ? " · " + e.tasks[t].upstream_id : "")) + "</span>"].concat(conds.map((c) => {
+      const cell = cellSlots(e, t, c);
+      if (!cell.length) return '<span class="muted">—</span>';
+      return '<div class="mreps">' + cell.map((s) => mark(t, c, s)).join("") + "</div>";
     })));
     parts.push(panel("과제 × 조건 판정", table(["과제"].concat(conds.map((c) => c + " " + COND_NAME[c])), mrows, { cls: "matrix" }) +
-      '<p class="small muted">↻n = 복구 전달 횟수 · 공개✓ = 공개 검사는 통과했지만 비공개 검사에서 실패 · 칸을 누르면 그 실행의 Replay로 이동</p>'));
+      '<p class="small muted">칸마다 반복 ' + esc(repsOf(e)) + "회를 순서대로 표시 · 대기 = 독립 판정 전 · ↻n = 복구 전달 횟수 · 공개✓ = 공개 검사는 통과했지만 비공개 검사에서 실패 · 누르면 그 실행의 Trajectory 분석으로 이동</p>"));
 
     // table + RQ
     const rows = conds.map((c) => {
@@ -823,14 +824,19 @@
     const pairs = d.identical_input_pairs || {};
     const par = d.parity || {};
     const measured = '<span class="badge good">측정</span>', notRun = '<span class="badge warn">미측정</span>';
-    parts.push(panel("연구 질문별 결과", table(["연구 질문", "사전 지정 대비", "측정", "점추정", "95% 구간", "결론 (AMD-01 §8)"], [
-      ["RQ1 · DCC는 성공당 비용을 줄이는가", "P-R1 = CPS(C) − CPS(B)", measured, eff(ctr["P-R1"]), ci(ctr["P-R1"]), "결론 불충분 — 구간이 0을 포함"],
-      ["RQ2 · 그래프 복구가 일반 재시도보다 나은가", "P-R2 공통 실패 체크포인트 복구율", notRun, "미측정", "N/A", "NOT_RUN (AMD-01 §7.2 조건 미충족)"],
-      ["RQ3 · 통합 정책의 추가 이득", "P-R3 = E − max(C, D)", measured, eff(ctr["P-R3"]), ci(ctr["P-R3"]), "결론 불충분 — 구간 방법 미승인"],
-      ["RQ4 · 구성 요소별 가치", "AB1–AB4", notRun, "미측정", "N/A", "NOT_RUN (Emergency 생략)"],
-      ["참고 · 전체 시스템 대 기본 Codex", "E − A", measured, eff(ctr["E-A"]), ci(ctr["E-A"]), "결론 불충분"],
-      ["참고 · 2×2 DCC 주효과", "CTX_MAIN", measured, eff(ctr.CTX_MAIN), ci(ctr.CTX_MAIN), "결론 불충분"],
-      ["참고 · 2×2 Graph 주효과", "GRAPH_MAIN", measured, eff(ctr.GRAPH_MAIN), ci(ctr.GRAPH_MAIN), "결론 불충분 — 아래 해석 주의 참고"],
+    const concl = (x) => (!x ? "N/A" : x.interpretation_status === "NO_COMPLETE_BLOCKS" ? (judging ? "판정 대기 — 모든 반복이 판정된 과제 없음" : "계산 불가 — 완전한 과제 블록 없음")
+      : x.interpretation_status === "EXPLORATORY_NO_INTERVAL" ? "결론 불충분 — 구간 방법 미승인 (탐색적 점추정)"
+        : x.interpretation_status === "ESTIMATED" ? (x.ci_lower > 0 || x.ci_upper < 0 ? "구간이 0을 벗어남 — 탐색적, 재현 필요" : "결론 불충분 — 구간이 0을 포함")
+          : "구간 없음 (" + x.interpretation_status + ")") + (judging && x && x.interpretation_status !== "NO_COMPLETE_BLOCKS" ? " · 잠정" : "");
+    const measuring = judging ? '<span class="badge warn">판정 중</span>' : measured;
+    parts.push(panel("연구 질문별 결과", table(["연구 질문", "사전 지정 대비", "측정", "점추정", "95% 구간", "결론"], [
+      ["RQ1 · DCC는 성공당 비용을 줄이는가", "P-R1 = CPS(C) − CPS(B)", measuring, eff(ctr["P-R1"]), ci(ctr["P-R1"]), concl(ctr["P-R1"])],
+      ["RQ2 · 그래프 복구가 일반 재시도보다 나은가", "P-R2 공통 실패 체크포인트 복구율", notRun, "미측정", "N/A", "NOT_RUN (이번 실험 범위 밖)"],
+      ["RQ3 · 통합 정책의 추가 이득", "P-R3 = E − max(C, D)", measuring, eff(ctr["P-R3"]), ci(ctr["P-R3"]), concl(ctr["P-R3"])],
+      ["RQ4 · 구성 요소별 가치", "AB1–AB4", notRun, "미측정", "N/A", "NOT_RUN (이번 실험 범위 밖)"],
+      ["참고 · 전체 시스템 대 기본 Codex", "E − A", measuring, eff(ctr["E-A"]), ci(ctr["E-A"]), concl(ctr["E-A"])],
+      ["참고 · 2×2 DCC 주효과", "CTX_MAIN", measuring, eff(ctr.CTX_MAIN), ci(ctr.CTX_MAIN), concl(ctr.CTX_MAIN)],
+      ["참고 · 2×2 Graph 주효과", "GRAPH_MAIN", measuring, eff(ctr.GRAPH_MAIN), ci(ctr.GRAPH_MAIN), concl(ctr.GRAPH_MAIN)],
     ].map((r) => r.map((x, i) => (i >= 2 && i <= 4 ? x : esc(x))))) +
       fold("해석 주의 — 그래프 진단 " + fmt(gtotal) + "회 · 입력이 같은 쌍 " + fmt(pairs.n) + "개 중 판정이 갈린 쌍 " + fmt(pairs.verdict_diverged) + "개", '<p><strong>사후 기술 분석, 사전 등록 아님.</strong> ' +
       "이 실험에서 그래프 진단은 " + fmt(gtotal) + "회 호출됐고, 유형별 전략(RELOCALIZE 등)을 낸 경우는 " + fmt(typed) + "회다. " +
@@ -839,7 +845,7 @@
       "개 중 첫 턴 공개 검사 결과가 갈린 쌍은 " + fmt(pairs.first_turn_diverged) + "개, 최종 판정이 갈린 쌍은 " + fmt(pairs.verdict_diverged) + "개였다." +
       (pairs.verdict_diverged_all_messages_identical || []).map((p) => " 특히 " + esc(p.task_id) + "의 " + esc(p.pair.split("").join("·")) +
         "는 " + esc(p.turns[0]) + "개 턴 모두 바이트 동일한 메시지를 받았지만 판정이 " + esc(p.verdict.join(" / ")) + "로 갈렸다.").join("") +
-      " 1회 반복 설계에서는 모델 비결정성이 조건 간 차이와 같은 크기로 나타난다.</p>") +
+      " 같은 입력에서도 모델 비결정성으로 판정이 갈릴 수 있으므로, 반복 " + esc(repsOf(e)) + "회의 차이를 정책 효과로 단정하지 않는다.</p>") +
       sourceNote(e.public_dir + "/paired_contrasts.csv · bootstrap " + fmt(boot) + "회, seed " + esc((meta.analysis || {}).analysis_seed))));
     parts.push(effects);
     parts.push(fold("조건 설계 — 정책 정의와 2×2 요인설계", designHtml));
@@ -847,13 +853,6 @@
     parts.push(limitsPanel(state, e));
     parts.push(trustPanel(state, e));
     return parts.join("");
-  }
-
-  // ------------------------------------------------------------------ trace
-  function runPicker(state, e) {
-    const tasks = Object.keys(e.tasks || {}).sort();
-    return '<div class="filters" role="group" aria-label="실행 선택">' + select("task", state.task, tasks.map((t) => [t, t + " · " + ((e.tasks[t] || {}).task_family_id || "")]), "과제") +
-      select("cond", state.cond, COND.map((c) => [c, COND_LABEL[c]]), "조건") + "</div>";
   }
 
   // ------------------------------------------------------------------ context
@@ -900,13 +899,9 @@
       '</strong><span class="pv">' + esc(v) + '</span><span class="pd">' + esc(d) + "</span></li>").join("") + "</ol>";
   }
 
-  function context(state) {
-    const e = exp(state.exp);
-    const parts = [header(state, ["컨텍스트", "Codex에 보낸 보조 정보가 어떻게 골라졌는지 본다. 사용자 요청과 필수 지침은 모든 조건에서 같다."])];
-    if (!e) return parts.join("") + panel("데이터 없음", "<p>선택한 실험의 기록이 없다.</p>");
-    parts.push(runPicker(state, e));
-    const run = slotRun(e, state.task, state.cond);
-    if (!run) return parts.join("") + panel("기록 없음", "<p>이 과제·조건의 실행 기록이 없다.</p>");
+  // Context packages of one run (shown inside the Trajectory view).
+  function contextBody(state, run) {
+    const parts = ['<p class="subintro">Codex에 보낸 보조 정보가 어떻게 골라졌는지 본다. 사용자 요청과 필수 지침은 모든 조건에서 같다.</p>'];
     const pkgs = run.context || [];
     if (!pkgs.length) parts.push(panel("컨텍스트 기록 없음", "<p>이 실행에는 컨텍스트 패키지 기록이 없다.</p>"));
     for (const pkg of pkgs) {
@@ -936,15 +931,6 @@
   // ------------------------------------------------------------------ graph explorer
   const GL = { LW: 256, GAP: 96, NH: 26, RG: 6, PAD: 8, CG: 14, TOP: 46, IND: 16, HEAD: 22, M: 12, TAG: 44 };
   const isTestPath = (p) => !!p && (/(^|\/)public_checks\//.test(p) || /(^|\/)test_[^/]*\.py$/.test(p) || /_test\.py$/.test(p));
-
-  function modelFromRepo(g) {
-    return {
-      source: "repo", task: g.task_id,
-      nodes: (g.nodes || []).map((n) => ({ id: n.id, kind: n.kind, ns: "repo", label: n.label, path: n.path, qual: n.qualified_name, span: n.span, lines: n.line_count, obs: n.observation, testId: n.test_id, parse: n.parse_status })),
-      edges: (g.edges || []).map((ed) => ({ id: ed.id, rel: ed.relation, s: ed.source, t: ed.target, basis: ed.basis, line: ed.line, obs: ed.observation, cross: false })),
-      anchors: new Set(), cands: new Map(), pathEdges: new Set(), allowed: new Set(g.allowed_change_paths || []), warnings: g.warnings || [], unresolved: g.unresolved || [],
-    };
-  }
 
   function modelFromDetail(gd, task) {
     const tr = gd.trace || {};
@@ -1166,45 +1152,30 @@
       '<aside class="gside"><div class="gdetail" aria-live="polite" aria-label="선택한 노드 정보">' + (sel ? nodeDetail(m, sel) : graphIntro(m)) + "</div>" + graphFilters(m) + "</aside></div>";
   }
 
-  function graph(state) {
-    const parts = [header(state, ["그래프 진단", "실패한 테스트(실행 증거)에서 출발해 코드 구조를 따라가며 원인 후보를 찾는다. 근거 있는 연결만 쓰고, 원인 후보는 확정이 아닌 가설이다."])];
-    const entries = graphEntries(state);
-    const tasks = repoTasks();
-    const mode = state.gmode === "repo" && tasks.length ? "repo" : entries.length ? "diag" : tasks.length ? "repo" : "diag";
-    const modes = '<div class="segs modes" role="group" aria-label="그래프 보기 방식">' +
-      '<a class="seg' + (mode === "diag" ? " on" : "") + '" aria-current="' + (mode === "diag") + '" href="' + esc(nav(state, { tab: "graph", gmode: "diag", graph: state.graph })) + '">진단 기록 <span class="muted">' + entries.length + "</span></a>" +
-      '<a class="seg' + (mode === "repo" ? " on" : "") + '" aria-current="' + (mode === "repo") + '" href="' + esc(nav(state, { tab: "graph", gmode: "repo", rtask: state.rtask })) + '">과제별 코드 구조</a></div>';
-    if (mode === "repo") {
-      if (!tasks.length) return parts.join("") + modes + panel("Repository Graph 없음", "<p>이 페이지에는 과제별 Repository Graph 데이터가 없다 (<code>python -m analysis.repository_graphs build</code>).</p>");
-      const task = tasks.includes(state.rtask) ? state.rtask : (picks(state).repo || {}).task_id || tasks[0];
-      const g = repoGraph(task);
-      const m = modelFromRepo(g);
-      const lay = gLayout(m);
-      const prov = g.provenance || {};
-      const counts = {};
-      g.nodes.forEach((n) => { counts[n.kind] = (counts[n.kind] || 0) + 1; });
-      const rc = {};
-      g.edges.forEach((ed) => { rc[ed.relation] = (rc[ed.relation] || 0) + 1; });
-      const testFnInTests = g.nodes.filter((n) => n.kind === "FUNCTION" && isTestPath(n.path) && /(^|\.)test_/.test(n.qualified_name || "")).length;
-      parts.push('<div class="gbar">' + modes + select("rtask", task, tasks.map((t) => { const x = repoGraph(t); return [t, t + " · " + x.repo_id + " · " + x.task_family_id]; }), "과제") + "</div>");
-      if (state.rtask && state.rtask !== task) parts.push('<div class="callout warn" role="status"><strong>주소 확인.</strong> 요청한 과제 \'' + esc(state.rtask) + "'의 그래프가 없어 " + esc(task) + "를 표시한다.</div>");
-      parts.push('<p class="statline"><strong>' + esc(task) + "</strong> · 노드 " + fmt(g.nodes.length) + " · 관계 " + fmt(g.edges.length) + " · 수정 허용 <code>" + esc((g.allowed_change_paths || []).join(", ") || "N/A") +
-        "</code> · 공개 검사 " + (g.approved_check_ids || []).length + '개 · <span class="muted">현재 저장소에서 재추출 (실험 시점 기록 아님)</span></p>');
-      parts.push(graphCanvas(m, lay, false, task + " Repository Graph", state));
-      parts.push(fold("이 그래프 읽는 법", "<p>왼쪽부터 <strong>공개 검사 코드 → 수정 허용 파일 → 의존 모듈</strong> 순으로 놓았다. 파일 상자 안에 그 파일이 포함한 클래스·함수가 들어 있고(CONTAINS), 곡선은 호출(CALLS)·import(IMPORTS) 관계다.</p>" +
-        kv([["노드", esc(KIND_ORDER.filter((k) => counts[k]).map((k) => k + " " + counts[k]).join(" · "))], ["관계", esc(Object.keys(rc).sort().map((k) => k + " " + rc[k]).join(" · "))], ["빌더", esc(g.status + " · " + (prov.builder_version || ""))]]) +
-        (!counts.TEST_FUNCTION && testFnInTests ? "<p><strong>테스트 함수가 FUNCTION으로 기록됨.</strong> 빌더는 <code>Test</code>로 시작하는 클래스 안의 <code>test_</code> 메서드만 TEST_FUNCTION으로 인식한다. 이 과제의 검사 클래스(" +
-          esc(g.nodes.filter((n) => n.kind === "CLASS" && isTestPath(n.path)).map((n) => n.qualified_name).join(", ")) + ")는 이 규칙에 맞지 않아 테스트 메서드 " + testFnInTests + "개가 FUNCTION, 그 호출이 CALLS로 기록됐고 TESTS 관계는 0개다. 기록을 바꾸지 않고 그대로 보여 준다 (개선 과제).</p>" : "") +
-        sourceNote("public_data/repository_graphs/" + task + ".json · " + (prov.source || "") + " · source revision " + short(prov.source_revision, 12) + "… · " + (prov.builder || "") + " · 모델 호출 0")));
-      return parts.join("");
+  // Graph diagnosis of one run (shown inside the Trajectory view). Only D and E call the graph, and only at an intervention.
+  const graphIvs = (run) => (run.interventions || []).filter((iv) => iv.graph_detail);
+  function graphBody(state, cur) {
+    const parts = ['<p class="subintro">실패한 테스트(실행 증거)에서 출발해 코드 구조를 따라가며 원인 후보를 찾는다. 근거 있는 연결만 쓰고, 원인 후보는 확정이 아닌 가설이다.</p>'];
+    const ivs = graphIvs(cur.run);
+    if (!ivs.length) {
+      const iv0 = (cur.run.interventions || [])[0];
+      const why = (cur.run.policy || {}).external_intervention === false ? "조건 A(Vanilla)는 외부 개입이 없어 진단을 하지 않는다."
+        : !iv0 ? "공통 감지 규칙이 개입 트리거를 내지 않아 진단 단계가 없었다."
+          : !iv0.graph ? "조건 " + cur.run.condition + "는 일반 진단(FLAT)을 쓴다 — 설계상 그래프를 호출하지 않는다 (CT05)."
+            : "이 개입의 그래프 진단 상세 기록이 없다.";
+      const e = cur.exp;
+      const rep = (cur.run.repetition || "");
+      const alt = e ? ["E", "D"].map((c) => slotRun(e, cur.run.task_id, c, String(rep))).concat(["E", "D"].map((c) => slotRun(e, cur.run.task_id, c, ""))).find((r) => r && graphIvs(r).length) : null;
+      const pk = picks(state).graphLive;
+      const to = alt || (pk ? pk.run : null);
+      return parts.join("") + panel("이 실행에는 그래프 진단이 없다", "<p>" + esc(why) + "</p>" + (to ? '<p><a href="' + esc(nav(state, { tab: "replay", case: state.exp + "|" + to.run_id, sub: "graph" })) + '">' +
+        esc((alt ? "같은 과제의 " : "대표 사례: ") + to.task_id + " · " + COND_LABEL[to.condition] + repTag(to)) + " 그래프 진단 보기 →</a></p>" : ""));
     }
-    if (!entries.length) return parts.join("") + modes + panel("그래프 진단 기록 없음", "<p>이 데이터 기준에는 그래프 진단이 기록된 실행이 없다. 그래프 진단은 조건 D·E에서 개입이 일어난 실행에만 있다.</p>");
-    const cur = entries.find((x) => x.key === state.graph) || picks(state).graphLive || entries[0];
-    const groups = [...new Set(entries.map((x) => x.group))];
-    parts.push('<div class="gbar">' + modes + '<label>그래프 진단 기록<select data-key="graph">' + groups.map((g) => '<optgroup label="' + esc(g) + '">' +
-      entries.filter((x) => x.group === g).map((x) => '<option value="' + esc(x.key) + '"' + (x === cur ? " selected" : "") + ">" +
-        esc((x.run.scenario || x.run.task_id) + " · " + x.run.condition + " · " + x.iv.intervention_id + " → " + x.iv.strategy) + "</option>").join("") + "</optgroup>").join("") + "</select></label></div>");
-    if (state.graph && cur.key !== state.graph) parts.push('<div class="callout warn" role="status"><strong>주소 확인.</strong> 요청한 그래프 진단 기록을 이 데이터 기준에서 찾지 못해 대표 사례를 표시한다.</div>');
+    const iv = ivs.find((x) => x.intervention_id === state.giv) || ivs[0];
+    cur = { run: cur.run, exp: cur.exp, iv };
+    if (ivs.length > 1) parts.push('<div class="segs" role="group" aria-label="개입 선택">' + ivs.map((x, k) => '<a class="seg' + (x === iv ? " on" : "") + '" aria-current="' + (x === iv) + '" href="' +
+      esc(nav(state, { tab: "replay", case: state.exp + "|" + cur.run.run_id, sub: "graph", giv: x.intervention_id })) + '">개입 ' + (k + 1) + ' <span class="muted">' + esc((x.trigger_ids || []).join(",") + " → " + x.strategy) + "</span></a>").join("") + "</div>");
+    if (state.giv && iv.intervention_id !== state.giv) parts.push('<div class="callout warn" role="status"><strong>주소 확인.</strong> 요청한 개입의 그래프 진단 기록이 이 실행에 없어 첫 개입을 표시한다.</div>');
     const gd = cur.iv.graph_detail;
     const tr = gd.trace || {};
     const m = modelFromDetail(gd, cur.run.task_id);
@@ -1216,9 +1187,6 @@
     (gd.unresolved || []).forEach((u) => { const k = u.relation + ": " + u.reason; reasons[k] = (reasons[k] || 0) + 1; });
     const parsers = [...new Set((cur.run.checks || []).map((c) => c.parser_id))];
     const frames = (cur.run.checks || []).flatMap((c) => c.cases || []).filter((c) => c.status === "FAIL");
-    parts.push(cur.live ? '<div class="livebar live"><strong>라이브 실행 기록</strong> · ' + esc(label(cur.exp.experiment_id)) + "</div>"
-      : '<div class="livebar syn"><strong>합성 검증 — 라이브 아님</strong> · 스크립트 어댑터, 모델 호출 0건. 진단 메커니즘의 동작 증거이며 실험 결과가 아니다.</div>');
-    if (cur.exp && cur.exp.experiment_id !== state.exp) parts.push(statusBanner(cur.exp));
     const flow = [
       ["실패 앵커", fmt((tr.anchor_ids || []).length) + "개", "관측된 실패에서 탐색 시작"],
       ["교차 연결", fmt(cross) + "개", cross ? "검증된 근거로 실행↔코드 연결" : "검증된 근거가 없어 연결하지 않음"],
@@ -1230,11 +1198,12 @@
     parts.push(graphCanvas(m, lay, true, "결합 그래프", state));
     parts.push('<p class="small muted">노드 ' + fmt((gd.nodes || []).length) + " (코드 " + repoN + " · 실행 " + ((gd.nodes || []).length - repoN) + ") · 엣지 " + fmt((gd.edges || []).length) + " · 미해결 연결 " + fmt((gd.unresolved || []).length) +
       " · 그래프 상태 " + esc(gd.status || "N/A") + " · run " + esc(short(cur.run.run_id, 8)) + "… · 노드·엣지 ID는 앞 16자" +
-      (repoGraph(cur.run.task_id) ? " · " + linkTo(state, { tab: "graph", gmode: "repo", rtask: cur.run.task_id }, "이 과제의 전체 Repository Graph", "") : "") + "</p>");
+      (gd.slimmed ? " · 원본 결합 그래프 노드 " + fmt(gd.slimmed.nodes_total) + " · 엣지 " + fmt(gd.slimmed.edges_total) + " 중 진단 주변(실행 노드·앵커·탐색 경로·후보·교차 연결과 그 상위 파일·클래스)만 표시" : "") +
+"</p>");
     const explain = cross === 0
       ? "<p>이 결합 그래프에는 코드↔실행 교차 연결이 0개다. 미해결 기록: " + esc(Object.entries(reasons).map(([k, v]) => k + " " + v + "건").join(", ") || "없음") + ". 공개 검사 파서 " +
-        esc(parsers.join(", ")) + "는 suite 단위 결과만 남겨, 실패 사례 " + esc(frames.length) + "건 모두 traceback frame이 없고 테스트 ID가 검사 ID(" + esc([...new Set(frames.map((f) => f.test_id))].join(", ")) +
-        ")다. 매핑 규칙은 근거 없는 TESTS_TARGET·FAILS_AT를 만들지 않으므로 앵커에서 코드 노드로 가는 경로가 없고, 정책은 <code>INSUFFICIENT_TYPED_EVIDENCE</code>로 GENERIC_RETRY를 선택했다. 개선 방향: 공개 검사 결과를 테스트 함수·frame 단위로 기록.</p>"
+        esc(parsers.join(", ")) + " · 실패 사례 " + esc(frames.length) + "건 중 traceback frame이 있는 것 " + esc(frames.filter((f) => f.frame_present).length) +
+        "건. 매핑 규칙은 근거 없는 TESTS_TARGET·FAILS_AT를 만들지 않으므로 앵커에서 코드 노드로 가는 경로가 없었고, 정책은 일반 재시도로 대체했다.</p>"
       : "<p>실패 앵커에서 TESTS_TARGET 등 근거 있는 연결을 따라 코드 노드까지 도달했고, 후보 " + esc((tr.candidates || []).length) + "개와 경로 " + esc((tr.paths || []).length) +
         "개를 기록했다. 후보는 원인 확정이 아니라 가설(observation=inferred)이다. <strong>탐색 경로만 강조</strong>를 누르면 경로가 보인다.</p>";
     parts.push(fold(cross === 0 ? "왜 원인 후보가 0개인가" : "탐색 결과 해설", explain, { open: false }));
@@ -1301,7 +1270,8 @@
     return { d: "M" + p[0].toFixed(1) + "," + p[1].toFixed(1) + " L" + q[0].toFixed(1) + "," + q[1].toFixed(1), motion: [["M", p[0], p[1]], ["L", q[0], q[1]]], end: q };
   }
 
-  function workflowGraph(run, step, live) {
+  function workflowGraph(run, step, live, opts) {
+    const o = opts || {};
     const tr = (run.transitions || []).filter((t) => wfAt(t.from) && wfAt(t.to));
     if (!tr.length) return { fig: '<p class="small muted">이 실행에는 상태 전이 기록이 없어 Workflow Graph를 그리지 않는다.</p>', now: "" };
     const st = wfSteps(tr);
@@ -1314,7 +1284,7 @@
     const visits = {};
     tr.forEach((t, i) => { (visits[t.to] = visits[t.to] || []).push({ ms: t.elapsed_ms, s: st[i] }); });
     const firstStep = (p) => (p === tr[0].from ? 0 : Math.min(...(visits[p] || [{ s: 0 }]).map((v) => v.s)));
-    const id = "wf-" + short(run.run_id, 8);
+    const id = "wf-" + (o.prefix || "") + short(run.run_id, 8);
     // Reserve room for arcs only when this run has a same-row skip edge (e.g. condition A: INIT → RUN).
     const arcs = tr.map((t) => [wfAt(t.from), wfAt(t.to)]).filter(([a, b]) => a.row === b.row && Math.abs(a.c - b.c) > 1);
     const y0 = arcs.some(([a]) => a.row === "top") ? 0 : WF.top - WF.h / 2 - 18;
@@ -1378,6 +1348,7 @@
     const rows = cur.length ? cur.map((t) => "<li><code>#" + esc(t.seq) + "</code> " + esc(t.from) + " → <strong>" + esc(t.to) + "</strong> · " + esc(t.reason) +
       (t.strategy_id ? " · 전략 " + esc(t.strategy_id) : "") + (t.intervention_id ? " · " + esc(t.intervention_id) : "") + ' <span class="muted">· 시작 후 ' + esc(secs(t.elapsed_ms)) + "</span></li>").join("")
       : '<li class="muted">이 단계에 해당하는 상태 전이가 없다' + (step >= 3 && step <= 6 ? " (개입 없음)" : "") + ". 현재 위치: " + esc(at) + "</li>";
+    if (o.compact) return { fig: '<div class="tablewrap wfwrap">' + svg + "</div>", now: "" };
     return { fig: '<figure class="wfbox"><div class="tablewrap wfwrap">' + svg + "</div>" +
       '<figcaption class="small muted"><strong>Workflow Graph</strong> — 이 실행이 실제로 지나간 하네스 상태 전이 ' + esc(tr.length) + "개 (실행 제어 흐름, 그래프 진단과는 다름) · 주황 = 현재 단계 · 점선 = 이후 · 흐린 상자 = 거치지 않음 · 상자를 누르면 그 단계로</figcaption></figure>",
       now: '<ul class="wfnow">' + rows + (evalOn ? "<li><strong>독립 평가</strong> — REPORT 뒤 실험 실행기가 따로 실행 (판정은 루프에 전달되지 않음)</li>" : "") + "</ul>" };
@@ -1395,7 +1366,7 @@
       ["이벤트", fmt(list.length) + "개 (명령 원문·에이전트 메시지는 제한 자료)"]]);
   }
 
-  function replayStep(state, run, i, isSynthetic) {
+  function replayStep(state, run, i) {
     const iv = (run.interventions || [])[0] || null;
     const p = run.policy || {};
     switch (i) {
@@ -1419,7 +1390,7 @@
           return '<div class="callout">공통 감지 규칙이 개입 트리거를 내지 않았다. 1턴 공개 검사가 ' + esc(seen(run.first_turn_public)) + "였기 때문이다. 공개 검사가 놓친 요구는 하네스가 알 수 없다 (공개 결과만 복구에 사용).</div>";
         }
         return '<div class="why"><strong>왜 개입했나.</strong> ' + esc((iv.trigger_ids || []).map((t) => t + " " + (TRIGGER[t] || "")).join(" · ")) + ".</div>" +
-          kv([["트리거", esc((iv.trigger_ids || []).join(", "))], ["대상 검사", esc((iv.check_ids || []).join(", "))],
+          kv([["트리거", esc((iv.trigger_ids || []).join(", "))], ["개입 횟수", fmt((run.interventions || []).length) + "회 (아래 단계는 첫 개입)"], ["대상 검사", esc((iv.check_ids || []).join(", "))],
             ["앵커", fmt(iv.anchor_count) + "개 (공개 검사 결과 ID)"], ["체크포인트 키", "<code>" + esc(iv.checkpoint) + "…</code> (같은 체크포인트 중복 개입 금지)"]]) +
           '<p class="small muted">B–E는 같은 감지 규칙·앵커·개입 상한을 쓴다 (CT04).</p>';
       case 3:
@@ -1429,13 +1400,12 @@
           const gd = iv.graph_detail || {};
           const tr = gd.trace || {};
           const cross = (gd.edges || []).filter((x) => x.cross).length;
-          const key = (isSynthetic ? "synthetic" : state.exp) + "|" + run.run_id + "|" + iv.intervention_id;
           return kv([["그래프", esc("상태 " + iv.graph.status + " · 노드 " + (gd.nodes || []).length + " · 엣지 " + (gd.edges || []).length + " · 교차 연결 " + cross)],
             ["탐색", esc("방문 " + tr.visited_count + " · 종료 " + tr.termination + " · 후보 " + (tr.candidates || []).length + " · 경로 " + (tr.paths || []).length)],
             ["대체 사유", na(iv.graph.fallback_reason)], ["시간", fmt(iv.graph.build_ms) + "ms (구축)"]]) +
             (cross === 0 ? '<div class="callout warn">교차 연결이 없어 앵커에서 코드 후보에 도달하지 못했다. 근거 없는 후보를 만들지 않는 것이 설계 규칙이다.</div>'
               : '<div class="callout">근거 있는 연결로 코드 후보 ' + esc((tr.candidates || []).length) + "개에 도달했다. 후보는 가설이며 확정 원인이 아니다.</div>") +
-            '<p><a href="' + esc(nav(state, { tab: "graph", gmode: "diag", graph: key })) + '">그래프 탐색 화면에서 보기 →</a></p>';
+            (iv.graph_detail ? '<p><a href="' + esc(nav(state, { tab: "replay", case: state.exp + "|" + run.run_id, sub: "graph", giv: iv.intervention_id })) + '">그래프 진단 보기에서 탐색 →</a></p>' : "");
         }
       case 4: {
         if (!iv) return '<p class="muted">개입이 없어 전략 선택이 없다. 종료 사유: ' + esc((run.report || {}).stop_reason) + "</p>";
@@ -1453,13 +1423,14 @@
         if (!pkg) return '<p class="muted">복구 컨텍스트 패키지가 없다 (개입 없음).</p>';
         return pipeline(pkg) + kv([["정책", esc(pkg.policy) + " · 전략 " + esc(pkg.strategy_id)], ["보조 정보", fmt(pkg.estimated_supplement_tokens) + " / " + fmt(pkg.cap_tokens) + " 추정 토큰"],
           ["선택", fmt((pkg.decisions || []).filter((d) => d.selected).length) + " / " + fmt((pkg.decisions || []).length) + " · 핵심 근거 " + fmt(pkg.core_count)],
-          ["message_hash", hashShort(pkg.message_hash, 16)]]) + "<details><summary>선택·제외 항목 " + esc((pkg.decisions || []).length) + "개</summary>" + contextTable(pkg) + "</details>";
+          ["message_hash", hashShort(pkg.message_hash, 16)]]) + '<p><a href="' + esc(nav(state, { tab: "replay", case: state.exp + "|" + run.run_id, sub: "context" })) + '">컨텍스트 보기에서 선택·제외 근거 전체 보기 →</a></p>';
       }
       case 6: {
         if (!iv) return '<p class="muted">후속 턴이 없다.</p>';
-        const t2 = (run.checks || []).filter((c) => c.turn === "turn-0002");
-        return "<p>복구 패키지를 같은 세션의 다음 턴으로 전달했다 (" + esc((iv.events || []).map((x) => x.event).join(" → ")) + "). Codex는 이 지시와 보조 정보를 받아 다시 스스로 작업한다.</p>" + turnSummary(run, "turn-0002") +
-          table(["검사 (2턴)", "결과"], t2.map((c) => [esc(c.check_id), status(c.status)])) +
+        const later = [...new Set((run.checks || []).map((c) => c.turn).filter((t) => t && t !== "turn-0001"))].sort();
+        return "<p>복구 패키지를 같은 세션의 다음 턴으로 전달했다 (" + esc((iv.events || []).map((x) => x.event).join(" → ")) + "). Codex는 이 지시와 보조 정보를 받아 다시 스스로 작업한다.</p>" +
+          later.map((t) => "<h3>" + esc(turnOf(t)) + " Codex 행동</h3>" + turnSummary(run, t) +
+            table(["검사 (" + turnOf(t) + ")", "결과"], (run.checks || []).filter((c) => c.turn === t).map((c) => [esc(c.check_id), status(c.status)]))).join("") +
           (iv.outcome ? kv([["지시 수행 판정", esc(iv.outcome.adherence_status + " (" + iv.outcome.adherence_basis + ")")]]) : "");
       }
       default: {
@@ -1467,7 +1438,7 @@
         const v = run.verdict;
         return "<p>최종 패치를 고정한 뒤, 에이전트가 볼 수 없는 독립 환경에서 비공개 검사로 판정했다. 이 판정은 에이전트·복구 정책에 전달되지 않는다.</p>" +
           kv([["종료 사유", esc(r.stop_reason)], ["턴 · 복구", fmt(r.turns_used) + " · " + fmt(r.recoveries_delivered)], ["최종 공개 검사", status(r.public_check_status)],
-            ["독립 판정", v ? status(v.status) + ' <span class="small muted">기능 ' + esc(v.functional_status) + " · 회귀 " + esc(v.regression_status) + " · 지침 " + esc(v.instruction_status) + "</span>" : '<span class="muted">독립 판정 없음 (합성 검증)</span>'],
+            ["독립 판정", v ? status(v.status) + ' <span class="small muted">기능 ' + esc(v.functional_status) + " · 회귀 " + esc(v.regression_status) + " · 지침 " + esc(v.instruction_status) + (v.error_code ? " · " + esc(v.error_code) : "") + "</span>" : pending + ' <span class="small muted">큐레이터 판정이 아직 없다 (결측으로 집계)</span>'],
             ["변경 파일", (r.changed_paths || []).length ? esc(r.changed_paths.join(", ")) : '<span class="muted">없음 (빈 패치)</span>'], ["모델 토큰 · 시간", fmt(r.observed_model_tokens) + " · " + secs(r.elapsed_ms)]]) +
           (r.stop_reason === "NO_SAFE_CONTINUATION" ? '<div class="callout warn">후속 턴 뒤 snapshot이 바뀌지 않아 새 관측이 없었다. 같은 체크포인트에 다시 개입하지 않는 규칙에 따라 안전 종료했다.</div>' : "") +
           (r.public_check_status === "PASS" && v && v.status === "FAIL" ? '<div class="callout warn">공개 검사는 통과했지만 비공개 검사에서 실패했다. 공개 검사가 놓친 요구가 있었다.</div>' : "");
@@ -1479,60 +1450,200 @@
     const e = cur.exp;
     if (!e) return "";
     const task = cur.run.task_id;
-    const rows = COND.map((c) => {
-      const r = slotRun(e, task, c);
-      const sl = slotOf(e, task, c);
-      if (!r || !sl) return [condName(c), '<span class="muted">기록 없음</span>', "", "", "", "", "", "", ""];
-      const iv = (r.interventions || [])[0];
-      return [condName(c) + (r.run_id === cur.run.run_id ? ' <span class="muted">(현재)</span>' : ""), status(sl.first_turn_public), iv ? esc((iv.trigger_ids || []).join(",") + " → " + iv.strategy) : '<span class="muted">없음</span>',
-        iv ? (iv.graph ? "그래프 (교차 " + ((iv.graph_detail || {}).edges || []).filter((x) => x.cross).length + ")" : "일반") : "—", fmt(sl.recoveries_delivered || 0), status(sl.final_public), status(sl.evaluation_status), fmt(sl.model_tokens),
-        '<a href="' + esc(nav(state, { tab: "replay", case: state.exp + "|" + r.run_id, step: "0" })) + '">Replay</a>'];
+    const rows = COND.flatMap((c) => {
+      const cell = cellSlots(e, task, c);
+      if (!cell.length) return [[condName(c), '<span class="muted">기록 없음</span>', "", "", "", "", "", "", ""]];
+      return cell.map((sl) => {
+        const r = sl.selected_run_id ? (e.runs || {})[sl.selected_run_id] : null;
+        if (!r) return [condName(c) + esc(repTag(sl)), '<span class="muted">기록 없음</span>', "", "", "", "", "", "", ""];
+        const iv = (r.interventions || [])[0];
+        return [condName(c) + esc(repTag(sl)) + (r.run_id === cur.run.run_id ? ' <span class="muted">(현재)</span>' : ""), status(sl.first_turn_public), iv ? esc((iv.trigger_ids || []).join(",") + " → " + iv.strategy) : '<span class="muted">없음</span>',
+          iv ? (iv.graph ? "그래프 (교차 " + ((iv.graph_detail || {}).edges || []).filter((x) => x.cross).length + ")" : "일반") : "—", fmt(sl.recoveries_delivered || 0), status(sl.final_public), verdictBadge(sl.evaluation_status), fmt(sl.model_tokens),
+          r.run_id === cur.run.run_id ? "" : '<a href="' + esc(nav(state, { tab: "replay", case: state.exp + "|" + r.run_id, sub: state.sub, step: "0" })) + '">보기</a>'];
+      });
     });
     const pairs = (((e.derived || {}).identical_input_pairs || {}).pairs || []).filter((p) => p.task_id === task);
     return fold("같은 과제 " + esc(task) + "의 조건별 실행", table(["조건", "1턴 공개 검사", "개입", "진단", "복구", "최종 공개 검사", "독립 판정", "모델 토큰", ""], rows, { numeric: [4, 7] }) +
       (pairs.length ? '<p class="small">입력 동일성 (B/D, C/E): ' + pairs.map((p) => esc(p.pair.split("").join("·") + " — 첫 메시지 " + (p.same_initial_message ? "동일" : "다름") + ", 모든 메시지 " + (p.same_all_messages ? "동일" : "다름") + ", 판정 " + p.verdict.join(" / "))).join(" · ") + "</p>" : "") +
-      '<p class="small muted">1회 반복 기록이다. 같은 입력에서도 판정이 갈릴 수 있으므로 이 표의 차이를 정책 효과로 해석하지 않는다.</p>');
+      '<p class="small muted">#n = 반복 회차. 같은 입력에서도 판정이 갈릴 수 있으므로 이 표의 차이를 정책 효과로 해석하지 않는다.</p>');
   }
 
+  const SUBS = ["", "graph", "context"];
   function replay(state) {
-    const parts = [header(state, ["복구 Replay", "Codex가 실패하면 하네스가 감지하고 복구 지시를 보내는 과정을 실제 실행 기록으로 재생한다 (모델 호출 없음)."])];
+    const parts = [header(state, ["Trajectory 분석", "한 실행의 궤적(trajectory)을 실제 실행 기록으로 따라간다 — 단계별 진행, 그 시점의 그래프 진단, Codex에 전달된 컨텍스트 (모델 호출 없음)."])];
     const cases = replayCases(state);
-    if (!cases.length) return parts.join("") + panel("Replay 사례 없음", "<p>이 데이터 기준·실험에는 재생할 기록이 없다.</p>");
+    if (!cases.length) return parts.join("") + panel("Trajectory 사례 없음", "<p>이 데이터 기준·실험에는 분석할 실행 기록이 없다.</p>");
     const pk = picks(state);
     const want = state["case"];
     const fallback = (pk.ok && cases.find((x) => x.run.run_id === pk.ok.run_id)) || cases[0];
     const cur = cases.find((x) => x.key === want) || fallback;
-    if (want && cur.key !== want) parts.push('<div class="callout warn" role="status"><strong>주소 확인.</strong> 요청한 Replay 사례를 이 실험에서 찾지 못해 대표 사례를 표시한다.</div>');
+    if (want && cur.key !== want) parts.push('<div class="callout warn" role="status"><strong>주소 확인.</strong> 요청한 Trajectory 사례를 이 실험에서 찾지 못해 대표 사례를 표시한다.</div>');
+    const sub = SUBS.includes(state.sub) ? state.sub : "";
     const iv = (cur.run.interventions || [])[0];
     const skip = iv ? [] : [3, 4, 5, 6];  // without an intervention there is no diagnosis, strategy, recovery context or follow-up turn
     let step = Math.max(0, Math.min(STEPS.length - 1, parseInt(state.step || "0", 10) || 0));
     if (skip.includes(step)) step = STEPS.length - 1;
     const groups = [...new Set(cases.map((x) => x.group))];
-    const sel = '<label>재생할 실행 기록<select data-key="case">' + groups.map((g) => '<optgroup label="' + esc(g) + '">' + cases.filter((x) => x.group === g).map((x) =>
-      '<option value="' + esc(x.key) + '"' + (x === cur ? " selected" : "") + ">" + esc(x.title) + "</option>").join("") + "</optgroup>").join("") + "</select></label>";
-    parts.push('<div class="filters">' + sel + '<span class="ctl" role="group" aria-label="재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로">⏮ 처음</button>' +
-      '<button type="button" class="btn" data-act="prev"' + (step === 0 ? " disabled" : "") + '>← 이전</button><button type="button" class="btn primary" data-act="play" aria-pressed="' + PLAYING + '">' + (PLAYING ? "⏸ 일시정지" : step === STEPS.length - 1 ? "↻ 처음부터 재생" : "▶ 자동 재생") + "</button>" +
+    // Run picker: task / condition / repetition address one slot; changing one keeps the other two and the sub-view.
+    const e = cur.exp;
+    const ct = cur.run.task_id, cc = cur.run.condition, cr = String(cur.run.repetition || "");
+    const keyOf = (task, c, rep) => { const r = e ? slotRun(e, task, c, rep) || slotRun(e, task, c, "") : null; return r ? state.exp + "|" + r.run_id : ""; };
+    const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(t) + "</option>";
+    const tasks = e ? Object.keys(e.tasks || {}).sort() : [ct];
+    const taskSel = '<label>과제<select data-key="case">' + tasks.map((t) => opt(keyOf(t, cc, cr), t + " · " + (((e && e.tasks[t]) || {}).repo_id || ""), t === ct)).join("") + "</select></label>";
+    const condBar = '<div class="pick"><span class="plabel">조건</span><div class="segs conds" role="group" aria-label="조건 선택">' + COND.map((c) => {
+      const k = keyOf(ct, c, cr);
+      const sl = e ? slotOf(e, ct, c, cr) : null;
+      const v = sl ? (sl.evaluation_status || null) : null;
+      const mark = !sl ? "" : v === "VALID_SUCCESS" || v === "PASS" ? '<span class="vm pass">✓</span>' : v === "VALID_FAILURE" || v === "FAIL" ? '<span class="vm fail">✗</span>' : v ? '<span class="vm wait">결측</span>' : '<span class="vm wait">대기</span>';
+      const body = condChip(c) + " " + esc(COND_NAME[c]) + mark;
+      return k ? '<a class="seg' + (c === cc ? " on" : "") + '" aria-current="' + (c === cc) + '" data-cond="' + c + '" title="' + esc(COND_DESC[c] || "") + '" href="' + esc(nav(state, { tab: "replay", case: k, sub: state.sub, step: "0" })) + '">' + body + "</a>"
+        : '<span class="seg off">' + body + "</span>";
+    }).join("") + "</div></div>";
+    const reps = e ? cellSlots(e, ct, cc) : [];
+    const repSel = reps.length > 1 ? '<label>반복<select data-key="case">' + reps.map((sl) => opt(sl.selected_run_id ? state.exp + "|" + sl.selected_run_id : "", sl.repetition + "회차 · " + (sl.evaluation_status || "판정 대기"), String(sl.repetition) === cr)).join("") + "</select></label>" : "";
+    const finder = '<label class="finder">사례 찾기<select data-key="case">' + groups.map((g) => '<optgroup label="' + esc(g) + '">' + cases.filter((x) => x.group === g).map((x) =>
+      opt(x.key, x.title, x === cur)).join("") + "</optgroup>").join("") + "</select></label>";
+    parts.push('<div class="filters runpick">' + taskSel + repSel + finder + "</div>" + condBar);
+    const subs = [["", "진행 단계", STEPS.length + "단계"], ["graph", "그래프 진단", graphIvs(cur.run).length ? graphIvs(cur.run).length + "건" : "없음"], ["context", "컨텍스트", (cur.run.context || []).length + "개 패키지"]];
+    parts.push('<nav class="segs subs" aria-label="Trajectory 보기">' + subs.map(([k, t, n]) => '<a class="seg' + (sub === k ? " on" : "") + '" aria-current="' + (sub === k ? "page" : "false") + '" data-sub="' + k + '" href="' +
+      esc(nav(state, { tab: "replay", case: cur.key, sub: k, step: k ? "" : String(step) })) + '">' + esc(t) + ' <span class="muted">' + esc(n) + "</span></a>").join("") + "</nav>");
+    const v = verdictOf(cur.run);
+    const head = '<h2 class="rp-title">' + esc(cur.title) + (cur.live ? ' <span class="livechip">라이브 실행 기록 · ' + esc(label(state.exp)) + "</span>" : "") + "</h2>" +
+      '<p class="rp-status">' + condChip(cur.run.condition) + " " + esc(COND_DESC[cur.run.condition] || "") + " · 1턴 공개 " + status(cur.run.first_turn_public) + " → 최종 공개 " + status((cur.run.report || {}).public_check_status) +
+      " · 독립 판정 " + verdictBadge(v) + ' · <span class="muted">run <code title="' + esc(cur.run.run_id) + '">' + esc(short(cur.run.run_id, 8)) + "…</code></span>" +
+      (skip.length && !sub ? ' · <span class="muted">개입이 없어 4–7단계는 건너뜀</span>' : "") + ' · <a href="' + esc(nav(state, { tab: "compare", left: cur.key })) + '">이 실행 비교하기 →</a></p>';
+    if (sub === "graph") parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + graphBody(state, cur) + "</section>");
+    else if (sub === "context") parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + contextBody(state, cur.run) + "</section>");
+    else {
+      parts.push('<div class="filters"><span class="ctl" role="group" aria-label="재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로">⏮ 처음</button>' +
+        '<button type="button" class="btn" data-act="prev"' + (step === 0 ? " disabled" : "") + '>← 이전</button><button type="button" class="btn primary" data-act="play" aria-pressed="' + PLAYING + '">' + (PLAYING ? "⏸ 일시정지" : step === STEPS.length - 1 ? "↻ 처음부터 재생" : "▶ 자동 재생") + "</button>" +
+        '<button type="button" class="btn" data-act="next"' + (step === STEPS.length - 1 ? " disabled" : "") + ">다음 →</button></span>" +
+        '<span class="stepno" aria-live="polite">' + esc((step + 1) + " / " + STEPS.length + " · " + STEPS[step]) + "</span></div>");
+      const wf = workflowGraph(cur.run, step, cur.live);
+      parts.push('<section class="rp" data-skip="' + skip.join(",") + '">' + head + wf.fig +
+        '<div class="stepbody a-' + STEP_ACTOR[step] + '"><h3><span class="actor a-' + STEP_ACTOR[step] + '">' + esc(ACTOR_KO[STEP_ACTOR[step]]) + "</span> " + (step + 1) + ". " + esc(STEPS[step]) + "</h3>" + wf.now + replayStep(state, cur.run, step) + "</div></section>");
+    }
+    if (cur.exp) parts.push(sameTaskCompare(state, cur));
+    return parts.join("");
+  }
+
+  // ------------------------------------------------------------------ compare
+  // Two runs side by side at summary level, one line per stage. The default pair is the same task and repetition
+  // under two conditions (the paired unit of the experiment); one pair is a case, never a policy effect.
+  const PARTNER = { A: "E", B: "E", C: "E", D: "E", E: "B" };
+  const PAIRS = [["A", "E"], ["B", "E"], ["C", "E"], ["D", "E"], ["B", "D"]];
+  const repoOf = (e, task) => (((e && e.tasks) || {})[task] || {}).repo_id || "";
+  // One summary line per replay step (STEPS), so the row of the current step can be highlighted during playback.
+  function cmpSide(run) {
+    const iv = (run.interventions || [])[0] || null;
+    const pol = run.policy || {};
+    const r = run.report || {};
+    const init = (run.context || []).find((c) => c.stage === "INITIAL");
+    const rec = (run.context || []).find((c) => c.stage === "RECOVERY");
+    const pkgText = (pkg) => pkg.policy + " · " + fmt((pkg.decisions || []).filter((d) => d.selected).length) + "/" + fmt((pkg.decisions || []).length) + " 선택 · " + fmt(pkg.estimated_supplement_tokens) + " 토큰";
+    const gd = iv && iv.graph_detail ? iv.graph_detail : null;
+    const t = (v, k) => [esc(v), k === undefined ? String(v) : k];
+    const none = t("—", "none");
+    return [
+      init ? t(pkgText(init), init.policy) : t(pol.external_intervention === false ? "보조 정보 없음 (A)" : "기록 없음", "none"),
+      [status(run.first_turn_public), String(run.first_turn_public)],
+      iv ? t((iv.trigger_ids || []).map((x) => x + " " + (TRIGGER[x] || "")).join(" · "), (iv.trigger_ids || []).join(",")) : t(pol.external_intervention === false ? "외부 개입 없음 (설계)" : "트리거 없음 — 개입하지 않음", "none"),
+      !iv ? none : !iv.graph ? t("일반 진단 (FLAT)", "FLAT") : t("그래프 · 교차 연결 " + fmt(gd ? (gd.edges || []).filter((x) => x.cross).length : null) + " · 원인 후보 " + fmt(gd ? ((gd.trace || {}).candidates || []).length : null) +
+        (iv.graph.fallback_reason ? " · 대체 " + iv.graph.fallback_reason : ""), "GRAPH|" + (gd ? ((gd.trace || {}).candidates || []).length : "") + "|" + (iv.graph.fallback_reason || "")),
+      iv ? [esc(iv.strategy), iv.strategy] : none,
+      rec ? t(pkgText(rec), rec.policy) : none,
+      [(iv ? esc("복구 " + fmt(r.recoveries_delivered) + "회 · ") : esc("후속 실행 없음 · ")) + "최종 공개 " + status(r.public_check_status), (iv ? r.recoveries_delivered : 0) + "|" + r.public_check_status],
+      [verdictBadge(verdictOf(run)), String(verdictOf(run))],
+    ];
+  }
+  const CMP_ROWS = ["초기 보조 정보", "1턴 공개 검사", "실패 감지", "원인 진단", "복구 전략", "복구 보조 정보", "후속 실행 → 최종 공개 검사", "독립 판정"];
+
+  function compare(state) {
+    const parts = [header(state, ["두 실행 비교", "같은 과제를 두 조건이 어떻게 다르게 풀었는지 단계별 한 줄 요약으로 나란히 본다. 자세한 기록은 각 열의 Trajectory 분석 링크에서 본다."])];
+    const e = exp(state.exp);
+    const cases = replayCases(state);
+    if (!e || !cases.length) return parts.join("") + panel("비교할 실행 없음", "<p>이 데이터 기준·실험에는 실행 기록이 없다.</p>");
+    const byKey = new Map(cases.map((x) => [x.key, x]));
+    const pk = picks(state);
+    const keyOf = (task, c, rep) => { const r = slotRun(e, task, c, rep) || slotRun(e, task, c, ""); return r ? state.exp + "|" + r.run_id : ""; };
+    let L = byKey.get(state.left) || (pk.ok && byKey.get(state.exp + "|" + pk.ok.run_id)) || cases[0];
+    const rDefault = byKey.get(keyOf(L.run.task_id, PARTNER[L.run.condition], String(L.run.repetition || "")));
+    let R = byKey.get(state.right) || rDefault || cases.find((x) => x !== L) || L;
+    const miss = [];
+    if (state.left && !byKey.has(state.left)) miss.push("왼쪽");
+    if (state.right && !byKey.has(state.right)) miss.push("오른쪽");
+    if (miss.length) parts.push('<div class="callout warn" role="status"><strong>주소 확인.</strong> 요청한 ' + miss.join("·") + " 실행을 이 실험에서 찾지 못해 기본 짝을 표시한다.</div>");
+    const lr = L.run, rr = R.run;
+    const repo = repoOf(e, lr.task_id);
+    const tasks = Object.keys(e.tasks || {}).sort();
+    const repos = [...new Set(tasks.map((t) => repoOf(e, t)))].sort();
+    const pairVal = (task) => keyOf(task, lr.condition, String(lr.repetition || "")) + "~" + keyOf(task, rr.condition, String(rr.repetition || ""));
+    const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(t) + "</option>";
+    const runOpts = (cur) => tasks.filter((t) => repoOf(e, t) === repo).map((t) => '<optgroup label="' + esc(t) + '">' + cases.filter((x) => x.run.task_id === t)
+      .sort((a, b) => (a.run.condition + (a.run.repetition || 0) < b.run.condition + (b.run.repetition || 0) ? -1 : 1))
+      .map((x) => opt(x.key, t + " · " + COND_LABEL[x.run.condition] + repTag(x.run) + " · " + (verdictOf(x.run) || "판정 대기"), x === cur)).join("") + "</optgroup>").join("");
+    parts.push('<div class="filters cmppick">' +
+      '<label>저장소<select data-key="pair">' + repos.map((rp) => opt(pairVal(tasks.find((t) => repoOf(e, t) === rp)), rp, rp === repo)).join("") + "</select></label>" +
+      '<label>과제<select data-key="pair">' + tasks.filter((t) => repoOf(e, t) === repo).map((t) => opt(pairVal(t), t + " · " + (((e.tasks[t] || {}).issue_title) || "").slice(0, 48), t === lr.task_id)).join("") + "</select></label>" +
+      '<label>왼쪽 실행<select data-key="left">' + runOpts(L) + "</select></label>" +
+      '<label>오른쪽 실행<select data-key="right">' + runOpts(R) + "</select></label></div>");
+    const rep = String(lr.repetition || "");
+    parts.push('<div class="pick"><span class="plabel">자주 보는 짝 (같은 과제·' + esc(rep || "같은") + '회차)</span><div class="segs" role="group" aria-label="조건 짝">' + PAIRS.map(([a, b]) => {
+      const ka = keyOf(lr.task_id, a, rep), kb = keyOf(lr.task_id, b, rep);
+      const on = lr.condition === a && rr.condition === b && rr.task_id === lr.task_id && String(rr.repetition || "") === rep;
+      return ka && kb ? '<a class="seg' + (on ? " on" : "") + '" aria-current="' + on + '" data-pair="' + a + b + '" href="' + esc(nav(state, { tab: "compare", left: ka, right: kb })) + '">' + condChip(a) + " vs " + condChip(b) + "</a>" : "";
+    }).join("") + "</div></div>");
+    if (lr.run_id === rr.run_id) parts.push('<div class="callout">양쪽에 같은 실행을 골랐다. 오른쪽 실행을 바꾸면 차이가 보인다.</div>');
+    else if (lr.task_id !== rr.task_id) parts.push('<div class="callout warn">두 실행의 과제가 다르다 (' + esc(lr.task_id) + " / " + esc(rr.task_id) + "). 실패 지점·공개 검사·수정 범위가 달라 차이를 조건 때문이라고 볼 수 없다.</div>");
+    else if (String(lr.repetition || "") !== String(rr.repetition || "")) parts.push('<div class="callout">같은 과제의 다른 반복 회차다. 같은 조건에서도 반복마다 결과가 갈릴 수 있다.</div>');
+    // Shared playback over the 8 replay steps; a step is skipped only when it applies to neither run.
+    const skipOf = (run) => ((run.interventions || []).length ? [] : [3, 4, 5, 6]);
+    const sl = skipOf(lr), sr = skipOf(rr);
+    const skip = sl.filter((x) => sr.includes(x));
+    let step = Math.max(0, Math.min(STEPS.length - 1, parseInt(state.step || "0", 10) || 0));
+    if (skip.includes(step)) step = STEPS.length - 1;
+    parts.push('<div class="filters"><span class="ctl" role="group" aria-label="동시 재생 제어"><button type="button" class="btn" data-act="first"' + (step === 0 ? " disabled" : "") + ' aria-label="처음으로">⏮ 처음</button>' +
+      '<button type="button" class="btn" data-act="prev"' + (step === 0 ? " disabled" : "") + '>← 이전</button><button type="button" class="btn primary" data-act="play" aria-pressed="' + PLAYING + '">' + (PLAYING ? "⏸ 일시정지" : step === STEPS.length - 1 ? "↻ 처음부터 재생" : "▶ 동시 재생") + "</button>" +
       '<button type="button" class="btn" data-act="next"' + (step === STEPS.length - 1 ? " disabled" : "") + ">다음 →</button></span>" +
       '<span class="stepno" aria-live="polite">' + esc((step + 1) + " / " + STEPS.length + " · " + STEPS[step]) + "</span></div>");
-    if (!cur.live) parts.push('<div class="livebar syn"><strong>합성 검증 — 라이브 아님</strong> · 스크립트 어댑터, 모델 호출 0건. 메커니즘 동작 증거이며 실험 결과가 아니다.</div>');
-    const v = verdictOf(cur.run);
-    const wf = workflowGraph(cur.run, step, cur.live);
-    parts.push('<section class="rp" data-skip="' + skip.join(",") + '"><h2 class="rp-title">' + esc(cur.title) + (cur.live ? ' <span class="livechip">라이브 실행 기록 · ' + esc(label(state.exp)) + "</span>" : "") + "</h2>" +
-      '<p class="rp-status">1턴 공개 ' + status(cur.run.first_turn_public) + " → 최종 공개 " + status((cur.run.report || {}).public_check_status) +
-      " · 독립 판정 " + (cur.live ? status(v) : '<span class="muted">없음 (합성)</span>') + ' · <span class="muted">run <code title="' + esc(cur.run.run_id) + '">' + esc(short(cur.run.run_id, 8)) + "…</code></span>" +
-      (skip.length ? ' · <span class="muted">개입이 없어 4–7단계는 건너뜀</span>' : "") + "</p>" + wf.fig +
-      '<div class="stepbody a-' + STEP_ACTOR[step] + '"><h3><span class="actor a-' + STEP_ACTOR[step] + '">' + esc(ACTOR_KO[STEP_ACTOR[step]]) + "</span> " + (step + 1) + ". " + esc(STEPS[step]) + "</h3>" + wf.now + replayStep(state, cur.run, step, !cur.exp) + "</div></section>");
-    if (cur.exp) parts.push(sameTaskCompare(state, cur));
+    const a = cmpSide(lr), b = cmpSide(rr);
+    const first = CMP_ROWS.findIndex((_, k) => a[k][1] !== b[k][1]);
+    const who = (x) => condChip(x.run.condition) + " <strong>" + esc(x.run.task_id + " · " + COND_NAME[x.run.condition] + repTag(x.run)) + "</strong>";
+    const col = (x, side) => '<div class="cmp-h"><span class="cmp-side">' + side + "</span> " + who(x) + " " + verdictBadge(verdictOf(x.run)) +
+      '<small class="muted">' + esc(COND_DESC[x.run.condition] || "") + " · " + esc(fmt((x.run.report || {}).observed_model_tokens) + " 토큰 · " + secs((x.run.report || {}).elapsed_ms)) + "</small>" +
+      '<a class="cmp-go" href="' + esc(nav(state, { tab: "replay", case: x.key, step: String(step) })) + '">Trajectory 분석에서 자세히 →</a></div>';
+    const wf = (x, side, sk) => '<div class="cmp-wf"><p class="cmp-wfh"><span class="cmp-side">' + side + "</span> " + who(x) + (sk.includes(step) ? ' <span class="muted">· 이 단계 해당 없음 (개입 없음)</span>' : "") + "</p>" +
+      workflowGraph(x.run, step, x.live, { compact: true, prefix: side === "왼쪽" ? "l" : "r" }).fig + "</div>";
+    parts.push('<section class="panel cmp" data-skip="' + skip.join(",") + '"><div class="cmp-wfs">' + wf(L, "왼쪽", sl) + wf(R, "오른쪽", sr) +
+      '<p class="small muted">Workflow Graph — 두 실행이 실제로 지나간 하네스 상태 전이 · 같은 단계로 함께 움직인다 · 주황 = 현재 단계 · 상태를 누르면 그 단계로 이동</p></div>' +
+      '<div class="cmp-row cmp-head" role="row"><div class="cmp-l"></div>' + col(L, "왼쪽") + col(R, "오른쪽") + '</div><div role="table" aria-label="두 실행 단계별 비교">' +
+      CMP_ROWS.map((label, k) => {
+        const diff = a[k][1] !== b[k][1];
+        const cls = (k === step ? " cur" : "") + (k === first ? " first" : diff ? " diff" : "");
+        return '<div class="cmp-row' + cls + '" role="row"' + (k === step ? ' aria-current="step"' : "") + '><div class="cmp-l" role="rowheader"><button type="button" class="linkbtn" data-act="step" data-step="' + k + '">' + (k + 1) + ". " + esc(label) + "</button>" +
+          (k === first ? ' <span class="badge warn">처음 갈라짐</span>' : diff ? ' <span class="cmp-dot" title="두 실행이 다르다" aria-label="다름">≠</span>' : "") +
+          '</div><div class="cmp-c" role="cell">' + a[k][0] + '</div><div class="cmp-c" role="cell">' + b[k][0] + "</div></div>";
+      }).join("") + "</div>" +
+      '<p class="small muted">≠ = 그 단계의 결정(보조 정보 정책·검사 결과·트리거·진단 방식·전략·판정)이 다른 단계 — 토큰·선택 수 차이는 세지 않는다 · <strong>처음 갈라짐</strong> = 위에서부터 처음 달라진 단계 · 단계 이름을 누르면 두 그래프가 그 단계로 이동</p></section>');
+    const parity = lr.task_id === rr.task_id && String(lr.repetition || "") === String(rr.repetition || "") && ["BD", "DB", "CE", "EC"].includes(lr.condition + rr.condition);
+    if (parity) {
+      const same = lr.dispatch && rr.dispatch && lr.dispatch[0] && rr.dispatch[0] && lr.dispatch[0].message_hash === rr.dispatch[0].message_hash;
+      parts.push('<div class="callout"><strong>입력 동일성 (CT03).</strong> ' + esc(lr.condition + "·" + rr.condition) + "는 첫 메시지가 byte 단위로 같아야 한다 — 이 짝은 " + (same ? "<strong>같다</strong>" : "<strong>다르다</strong>") + ". 정책 차이는 원인 진단(FLAT/GRAPH)부터 생긴다.</div>");
+    }
+    parts.push('<p class="small muted cmp-foot">한 쌍의 비교는 사례다. 같은 입력에서도 실행마다 결과가 갈릴 수 있으므로 이 화면의 차이를 정책 효과로 해석하지 않는다. 정책 효과는 ' +
+      linkTo(state, { tab: "benchmark" }, "실험 결과", "") + "의 짝지은 대비와 95% 구간을 따른다.</p>");
     return parts.join("");
   }
 
   // ------------------------------------------------------------------ audit
   // ------------------------------------------------------------------ state and routing
-  const VIEWS = { overview, replay, graph, context, benchmark };
-  const TAB_TITLE = { overview: "개요", replay: "복구 Replay", graph: "그래프 진단", context: "컨텍스트", benchmark: "실험 결과" };
-  // Screens folded into others: an old "#trace?task=…&cond=…" link opens that run in the Replay, "#audit" the results.
-  const MOVED = { trace: "replay", audit: "benchmark" };
-  const DEFAULT_STATE = { tab: "overview", release: "", exp: "", task: "AAH-D04", cond: "E", gmode: "", rtask: "", graph: "", gnode: "", case: "", step: "0" };
+  const VIEWS = { overview, replay, compare, benchmark };
+  const TAB_TITLE = { overview: "개요", replay: "Trajectory 분석", compare: "비교", benchmark: "실험 결과" };
+  // Screens folded into others: old "#trace" and "#context?task=…&cond=…" links open that run in the Trajectory view
+  // (context sub-view for "#context"), "#graph?graph=<exp>|<run>|<intervention>" its graph sub-view, "#audit" the results.
+  const MOVED = { trace: "replay", graph: "replay", context: "replay", audit: "benchmark" };
+  const DEFAULT_STATE = { tab: "overview", release: "", exp: "", task: "", cond: "E", rep: "", graph: "", gnode: "", case: "", sub: "", giv: "", left: "", right: "", step: "0" };
 
   function parseHash(hash) {
     const h = String(hash || "").replace(/^#/, "");
@@ -1541,7 +1652,7 @@
     const query = qi < 0 ? "" : h.slice(qi + 1);
     const state = Object.assign({}, DEFAULT_STATE);
     const req = {};
-    if (tab && VIEWS[tab]) state.tab = tab; else if (tab && MOVED[tab]) state.tab = MOVED[tab]; else if (tab) req.tab = tab;
+    if (tab && VIEWS[tab]) state.tab = tab; else if (tab && MOVED[tab]) { state.tab = MOVED[tab]; req.legacy = tab; } else if (tab) req.tab = tab;
     query.split("&").filter(Boolean).forEach((pair) => {
       const i = pair.indexOf("=");
       if (i <= 0) return;
@@ -1559,11 +1670,25 @@
     const e = exp(state.exp);
     if (e) {
       const tasks = Object.keys(e.tasks || {}).sort();
-      if (!tasks.includes(state.task)) state.task = tasks.includes("AAH-D04") ? "AAH-D04" : tasks[0] || "";
+      if (!tasks.includes(state.task)) state.task = tasks[0] || "";
     }
     if (!COND.includes(state.cond)) state.cond = "E";
-    if (tab === "trace" && e && !state.case) { const r = slotRun(e, state.task, state.cond); if (r) state.case = state.exp + "|" + r.run_id; }
-    if (state.gmode !== "repo" && state.gmode !== "diag") state.gmode = "";
+    if ((tab === "trace" || tab === "context") && e && !state.case) { const r = slotRun(e, state.task, state.cond, state.rep); if (r) state.case = state.exp + "|" + r.run_id; }
+    if (tab === "context") state.sub = "context";
+    if (tab === "graph") {
+      state.sub = "graph";
+      const parts = state.graph.split("|");
+      if (parts.length >= 3) { state.case = parts[0] + "|" + parts[1]; state.giv = parts.slice(2).join("|"); }
+      else if (state.graph) state.case = state.graph;  // not a diagnosis-record key: the Trajectory view says it was not found
+      else if (!state.case && e) { const g = picks(state).graphLive; if (g) { state.case = state.exp + "|" + g.run.run_id; state.giv = g.iv.intervention_id; } }
+    }
+    if (!SUBS.includes(state.sub)) state.sub = "";
+    // A sub-view link without a run opens the representative run for that view.
+    if (state.tab === "replay" && state.sub && !state.case && e) {
+      const pk = picks(state);
+      const r = state.sub === "graph" ? (pk.graphLive ? pk.graphLive.run : null) : pk.dcc;
+      if (r) state.case = state.exp + "|" + r.run_id;
+    }
     if (!/^\d+$/.test(state.step || "")) state.step = "0";
     if (+state.step > STEPS.length - 1) state.step = String(STEPS.length - 1);
     Object.defineProperty(state, "_req", { value: req, enumerable: false, writable: true });
@@ -1582,13 +1707,13 @@
   function options(state) {
     const s = parseHash(toHash(Object.assign({}, DEFAULT_STATE, state || {})));
     return { releases: releaseOptions().map((o) => o[0]), exps: experimentsIn(s.release),
-      graphKeys: D ? graphEntries(s).map((x) => x.key) : [], caseKeys: D ? replayCases(s).map((x) => x.key) : [], repoTasks: D ? repoTasks() : [], state: s };
+      graphKeys: D ? graphEntries(s).map((x) => x.key) : [], caseKeys: D ? replayCases(s).map((x) => x.key) : [], state: s };
   }
 
   function init(data, figures) {
     D = normalize(data, figures);
-    const o = D ? options(DEFAULT_STATE) : { releases: [], exps: [], graphKeys: [], caseKeys: [], repoTasks: [] };
-    return { kind: D ? D.kind : null, releases: o.releases, exps: o.exps, graphKeys: o.graphKeys, caseKeys: o.caseKeys, repoTasks: o.repoTasks, steps: STEPS.length };
+    const o = D ? options(DEFAULT_STATE) : { releases: [], exps: [], graphKeys: [], caseKeys: [] };
+    return { kind: D ? D.kind : null, releases: o.releases, exps: o.exps, graphKeys: o.graphKeys, caseKeys: o.caseKeys, steps: STEPS.length };
   }
 
   const App = { init, view, parseHash, toHash, options, picks: (s) => picks(parseHash(toHash(Object.assign({}, DEFAULT_STATE, s || {})))), nodeDetail: (id) => nodeDetail(LAST_GRAPH, id),
@@ -1733,7 +1858,7 @@
 
   // Next replay step in a direction, skipping steps that do not apply to the shown run (no intervention).
   function stepFrom(cur, dir) {
-    const sec = document.querySelector("#view .rp");
+    const sec = document.querySelector("#view [data-skip]");
     const skip = sec && sec.dataset.skip ? sec.dataset.skip.split(",").map(Number) : [];
     let s = cur + dir;
     while (skip.includes(s)) s += dir;
@@ -1746,7 +1871,7 @@
     if (s >= STEPS.length - 1) state.step = "0";
     timer = setInterval(() => {
       const cur = parseInt(state.step || "0", 10) || 0;
-      if (cur >= STEPS.length - 1 || state.tab !== "replay") { stopTimer(); render(); return; }
+      if (cur >= STEPS.length - 1 || (state.tab !== "replay" && state.tab !== "compare")) { stopTimer(); render(); return; }
       go({ step: String(stepFrom(cur, 1)) }, true);
     }, reduced() ? 3600 : 2600);
     go({ step: state.step }, true);
@@ -1825,11 +1950,11 @@
     if (!key) return;
     stopTimer();
     const next = { [key]: event.target.value };
-    if (key === "case" || key === "graph" || key === "rtask") { next.step = "0"; next.gnode = ""; }
-    if (key === "graph") next.gmode = "diag";
-    if (key === "rtask") next.gmode = "repo";
-    if (key === "release") { next.exp = ""; next.graph = ""; next.case = ""; next.step = "0"; next.gnode = ""; }
-    if (key === "exp") { next.graph = ""; next.case = ""; next.step = "0"; next.gnode = ""; }
+    if (key === "pair") { const [l, r] = event.target.value.split("~"); delete next.pair; next.left = l; next.right = r; }
+    if (key === "pair" || key === "left" || key === "right") next.step = "0";
+    if (key === "case") { next.step = "0"; next.gnode = ""; next.giv = ""; }
+    if (key === "release") { next.exp = ""; next.case = ""; next.step = "0"; next.gnode = ""; next.giv = ""; }
+    if (key === "exp") { next.case = ""; next.step = "0"; next.gnode = ""; next.giv = ""; next.left = ""; next.right = ""; }
     go(next);
   });
 

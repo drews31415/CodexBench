@@ -222,6 +222,47 @@ ul.plain li { font-size: 13.5px; }
 .seg { font: inherit; font-size: 13px; border: 1px solid var(--hair); background: var(--page); color: var(--ink); border-radius: 999px; padding: 3px 11px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
 .seg:hover { background: var(--hover); }
 .seg.on { border-color: var(--ink); font-weight: 600; }
+/* Trajectory sub-views: an underlined second-level tab row */
+.subs { gap: 0; margin: 2px 0 14px; border-bottom: 1px solid var(--hair); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.subs .seg { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 7px 14px 8px; font-size: 14px; white-space: nowrap; margin-bottom: -1px; }
+.subs .seg:hover { background: var(--hover); }
+.subs .seg.on { border-bottom-color: var(--ink); font-weight: 600; }
+/* Trajectory run picker: task / repetition selects, A–E condition buttons, outcome-grouped case finder */
+.runpick { margin-bottom: 8px; }
+.runpick .finder { margin-left: auto; }
+.runpick .finder select { max-width: 340px; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; }
+.plabel { font-size: 12px; color: var(--ink2); }
+.conds { margin: 0; }
+.conds .seg .cchip { margin-right: -1px; }
+.seg.off { opacity: .45; cursor: default; }
+.vm { font-size: 11.5px; font-weight: 600; margin-left: 2px; }
+.vm.pass { color: var(--goodtext); } .vm.fail { color: var(--crittext); } .vm.wait { color: var(--ink2); font-weight: 500; }
+/* two-run comparison: label column + two run columns; rows that differ are marked */
+.cmppick label { flex: 1 1 200px; }
+.cmppick select { width: 100%; }
+.cmp { padding-top: 6px; }
+.cmp-row { display: grid; grid-template-columns: 168px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 16px; padding: 8px 6px; border-top: 1px solid var(--hair2); align-items: start; }
+.cmp-row.cmp-head { border-top: 0; padding-bottom: 10px; }
+.cmp-l { font-size: 12.5px; color: var(--ink2); font-weight: 600; }
+.cmp-c { font-size: 13.5px; overflow-wrap: anywhere; min-width: 0; }
+.cmp-c small { display: block; margin-top: 2px; }
+.cmp-row.diff { background: var(--hover); }
+.cmp-row.first { background: var(--hover); box-shadow: inset 3px 0 0 var(--loop); }
+.cmp-dot { font-weight: 700; color: var(--loop); margin-left: 3px; }
+.cmp-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; font-size: 13.5px; }
+.cmp-side { font-size: 11.5px; color: var(--ink2); text-transform: none; }
+.cmp-go { flex-basis: 100%; font-size: 12.5px; }
+.cmp-h small { flex-basis: 100%; }
+.cmp-row.cur { box-shadow: inset 0 0 0 2px var(--loop); border-radius: 6px; }
+.cmp-row.cur.first { box-shadow: inset 0 0 0 2px var(--loop), inset 5px 0 0 var(--loop); }
+.linkbtn { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.linkbtn:hover { text-decoration: underline; }
+.cmp-wfs { margin: 0 0 10px; }
+.cmp-wf { margin: 0 0 6px; }
+.cmp-wfh { margin: 0 0 2px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.cmp-wf .wf { max-height: 230px; }
+.subintro { margin: 4px 0 12px; color: var(--ink2); font-size: 13.5px; }
 .archfig { overflow: hidden; }
 .arch { display: block; width: 100%; height: auto; margin: 0 auto; }
 .arch-wide { max-width: 1000px; }
@@ -282,7 +323,7 @@ ul.plain li { font-size: 13.5px; }
 .hb-track { height: 14px; position: relative; background-image: linear-gradient(to right, var(--hair2) 1px, transparent 1px); background-size: 25% 100%; border-left: 1px solid var(--axis); }
 .hb-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 4px 4px 0; background: var(--cA); min-width: 2px; }
 .hb-fill.c-B, .mfill.c-B { background: var(--cB); } .hb-fill.c-C, .mfill.c-C { background: var(--cC); } .hb-fill.c-D, .mfill.c-D { background: var(--cD); } .hb-fill.c-E, .mfill.c-E { background: var(--cE); }
-.hb-val { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hb-val { font-size: 12.5px; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: normal; }
 .hb-axis { position: relative; height: 16px; font-size: 11px; color: var(--ink2); }
 .hb-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .hb-axis span:first-child { transform: none; } .hb-axis span:last-child { transform: translateX(-100%); }
@@ -305,6 +346,7 @@ ul.plain li { font-size: 13.5px; }
 .mcell { display: inline-flex; align-items: center; gap: 3px; padding: 2px 2px; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .mcell.pass { color: var(--goodtext); } .mcell.fail { color: var(--crittext); } .mcell.unk { color: var(--ink2); }
 .mcell:hover { text-decoration: underline; }
+.mreps { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .mcell .rec, .mcell .pp { font-weight: 500; font-size: 11px; color: var(--ink2); margin-left: 2px; }
 
 /* ---------- context and diagnosis pipelines */
@@ -494,6 +536,10 @@ svg [data-tip]:hover { opacity: 0.85; }
   .qlink { padding: 11px 10px; gap: 10px; } .qlink strong { font-size: 14px; } .qlink small { font-size: 11.5px; }
   .filters label { flex: 1 1 100%; }
   .filters select { width: 100%; }
+  .cmp-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 10px; }
+  .cmp-row .cmp-l { grid-column: 1 / -1; }
+  .cmp-row.cmp-head .cmp-l { display: none; }
+  .runpick .finder { margin-left: 0; } .runpick .finder select { max-width: 100%; }
   .viewhead h1 { font-size: 21px; }
   .kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .kv dt { margin-top: 6px; }

@@ -38,13 +38,15 @@ def _clean(value, where):
 
 # ---------------------------------------------------------------- data layer and view models (no Streamlit)
 
-def test_store_loads_and_releases_resolve():
+EXPERIMENT = "aah-track-b-main-v1"
+
+
+def test_store_loads_the_track_b_experiment_only():
     store = data.Store(STORE)
     catalog = store.catalog()
-    entries = store.experiments_in(catalog["default_release"])
-    assert entries[0]["key"] == "aah-main-emergency-v2" and all(e["pin_ok"] for e in entries)
-    assert {e["key"] for e in store.experiments_in(data.LATEST)} >= {e["key"] for e in entries}
-    assert store.verification(catalog["default_release"])["steps"]
+    assert catalog["default_release"] is None and catalog["releases"] == []
+    assert [e["key"] for e in store.experiments_in(data.LATEST)] == [EXPERIMENT]
+    assert store.synthetic() == [] and store.verification(data.LATEST) is None
 
 
 def test_every_view_model_builds_for_every_selection():
@@ -54,6 +56,7 @@ def test_every_view_model_builds_for_every_selection():
         export, _ = store.experiment(entry["key"])
         _clean([models.kpis(export), models.settings(export), models.status_banner(export) or ""], entry["key"])
         assert models.condition_rows(export) and models.rq_rows(export) and models.matrix_rows(export)
+        assert len(models.matrix_rows(export)) == len(export["slots"])
         for task in models.tasks(export):
             for cond in fmt.CONDITIONS:
                 run = models.slot_run(export, task, cond)
@@ -73,33 +76,37 @@ def test_every_view_model_builds_for_every_selection():
                 _clean([b for b in blocks if b[0] != "table"], f"{case['key']} step {step}")
 
 
-def test_dashboard_numbers_match_the_submission_documents():
-    export, _ = data.Store(STORE).experiment("aah-main-emergency-v2")
-    rq = {row["사전 지정 대비"]: row for row in models.rq_rows(export)}
-    docs = (ROOT / "submission.md").read_text(encoding="utf-8") + (ROOT / "docs/submission/EVIDENCE_PACK.md").read_text(encoding="utf-8")
-    assert rq["P-R1 = CPS(C) − CPS(B)"]["점추정"] in docs and rq["P-R1 = CPS(C) − CPS(B)"]["95% 구간"] in docs
-    assert rq["P-R3 = E − max(C, D)"]["점추정"] in docs
-    for row in models.condition_rows(export):
-        for column in ("과제 평균 성공률", "모델 토큰", "성공당 토큰"):
-            assert row[column] in docs, (row["조건"], column)
-    assert models.kpis(export)[3][1] == "33 / 7"
+def test_track_b_view_models_say_what_is_still_pending():
+    export, _ = data.Store(STORE).experiment(EXPERIMENT)
+    p = export["progress"]
+    judged = sum(1 for s in export["slots"] if s.get("evaluation_status"))
+    assert models.kpis(export)[2][1] == fmt.num(judged) == fmt.num(p["evaluated"])
+    if export["status"] == "EVALUATION_IN_PROGRESS":
+        level, text = models.status_banner(export)
+        assert level == "warning" and "잠정" in text and f"{p['evaluated']}/{p['planned']}" in text
+        pending = [r for r in models.rq_rows(export) if r["판단"].startswith("판정 대기")]
+        blocked = [c for c in export["contrasts"] if c["interpretation_status"] == "NO_COMPLETE_BLOCKS"]
+        assert bool(pending) == bool(blocked)
+    source = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "dashboard").rglob("*.py"))
+    for old in ("AMD-01", "Emergency", "S3 합성", "AAH-D04", "MXC launcher"):
+        assert old not in source, old
 
 
 def test_cache_shows_changed_data_without_a_restart(tmp_path):
     shutil.copytree(STORE, tmp_path / "store")
-    folder = tmp_path / "store/experiments/aah-main-emergency-v2"
+    folder = tmp_path / "store/experiments" / EXPERIMENT
     store = data.Store(tmp_path / "store")
-    assert store.experiment("aah-main-emergency-v2")[0]["label"] == "Main v2"
+    label = store.experiment(EXPERIMENT)[0]["label"]
     export = json.loads((folder / "export.json").read_text(encoding="utf-8"))
-    export["label"] = "Main v2 (갱신)"
+    export["label"] = label + " (갱신)"
     body = json.dumps(export, ensure_ascii=False).encode("utf-8")
     (folder / "export.json").write_bytes(body)
     with pytest.raises(data.DataError):  # data changed but MANIFEST not: integrity check, no stale value
-        store.experiment("aah-main-emergency-v2")
+        store.experiment(EXPERIMENT)
     manifest = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
     manifest["files"]["export.json"] = __import__("hashlib").sha256(body).hexdigest()
     (folder / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
-    assert store.experiment("aah-main-emergency-v2")[0]["label"] == "Main v2 (갱신)"
+    assert store.experiment(EXPERIMENT)[0]["label"] == label + " (갱신)"
 
 
 def test_missing_or_incompatible_store_is_reported(tmp_path):
@@ -181,12 +188,13 @@ def test_app_renders_every_selection():
                 _ok(at, f"{page} {task} {cond}")
 
 
-def test_app_marks_invalid_and_switches_release():
+def test_app_marks_the_judging_experiment_as_provisional():
     at = _app()
-    at.sidebar.selectbox(key="exp").select("aah-main-emergency-v1").run()
-    assert any("무효 실험" in str(e.value) for e in at.error)
-    at.sidebar.selectbox(key="release").select(data.LATEST).run()
-    _ok(at, "latest release")
+    assert at.sidebar.selectbox(key="exp").value == EXPERIMENT
+    export, _ = data.Store(STORE).experiment(EXPERIMENT)
+    if export["status"] == "EVALUATION_IN_PROGRESS":
+        assert any("잠정" in str(w.value) for w in at.warning)
+    _ok(at, "judging experiment")
 
 
 def test_app_shows_in_progress_experiment_without_results(tmp_path, monkeypatch):
@@ -194,14 +202,13 @@ def test_app_shows_in_progress_experiment_without_results(tmp_path, monkeypatch)
 
     store = tmp_path / "store"
     shutil.copytree(STORE, store)
-    export = json.loads((STORE / "experiments/aah-main-emergency-v2/export.json").read_text(encoding="utf-8"))
+    export = json.loads((STORE / "experiments" / EXPERIMENT / "export.json").read_text(encoding="utf-8"))
     export.update(experiment_id="aah-main-next-v3", label="Main v3 (진행 중 예시)", status="IN_PROGRESS",
                   status_label="진행 중", status_reason="테스트용 진행 중 실험", conditions=None, contrasts=None,
-                  dispositions=None, progress={"planned": 40, "evaluated": 12, "attempted": 13, "complete": False})
+                  dispositions=None, progress={"planned": 120, "evaluated": 12, "attempted": 13, "complete": False})
     pe.write_entry(store, "experiments", "aah-main-next-v3", export, {}, {}, now="2026-12-01T00:00:00Z")
     pe.write_catalog(store, pe.load_registry(ROOT))
     at = _app(monkeypatch, store)
-    at.sidebar.selectbox(key="release").select(data.LATEST).run()
     at.sidebar.selectbox(key="exp").select("aah-main-next-v3").run()
     assert any("진행 중" in str(w.value) for w in at.warning)
     at.sidebar.radio(key="page").set_value("compare").run()

@@ -32,6 +32,10 @@ def status_banner(export: dict) -> tuple[str, str] | None:
         return ("error", f"무효 실험 ({status}). {reason} 연구 질문의 근거로 쓰지 않는다.")
     if status == "UNREVIEWED":
         return ("warning", f"유효성 미검토. {reason}")
+    if status == "EVALUATION_IN_PROGRESS":
+        p = export.get("progress") or {}
+        return ("warning", f"독립 판정 진행 중 — 수치는 잠정값. 실행 {p.get('attempted', 'N/A')}/{p.get('planned', 'N/A')} 슬롯 완료, "
+                           f"독립 판정 {p.get('evaluated', 'N/A')}/{p.get('planned', 'N/A')} 슬롯. 판정 전 슬롯은 결측으로 두고 채우지 않는다.")
     if status in ("IN_PROGRESS", "ANALYSIS_PENDING"):
         p = export.get("progress") or {}
         return ("warning", f"{export.get('status_label')} — 판정 {p.get('evaluated', 'N/A')}/{p.get('planned', 'N/A')} 슬롯. {reason}")
@@ -80,8 +84,10 @@ def settings(export: dict) -> list[tuple[str, str]]:
                                                          f"{model.get('adapter')} {model.get('runtime_version')}",
                                                          model.get("session_mode")))),
             ("프로토콜 / 반복", f"{m.get('protocol')} / {m.get('repetitions')}회"),
-            ("턴 상한", f"총 {fmt.num(budget.get('max_total_turns'))} (최초 {fmt.num(budget.get('max_initial_turns'))} + 복구 "
-                       f"{fmt.num(budget.get('max_recovery_turns'))}), 슬롯당 복구 {fmt.num(budget.get('recovery_turns_per_eligible_slot'))}회"),
+            ("턴 상한", " · ".join(f"{c} {t}턴 (복구 {(budget.get('max_recoveries_by_condition') or {}).get(c, 0)})"
+                                 for c, t in budget["max_turns_by_condition"].items()) if budget.get("max_turns_by_condition") else
+             f"총 {fmt.num(budget.get('max_total_turns'))} (최초 {fmt.num(budget.get('max_initial_turns'))} + 복구 "
+             f"{fmt.num(budget.get('max_recovery_turns'))}), 슬롯당 복구 {fmt.num(budget.get('recovery_turns_per_eligible_slot'))}회"),
             ("실행 한도", f"실행당 {fmt.secs(budget.get('wall_ms_per_run'))} · 턴당 {fmt.secs(budget.get('native_turn_ms'))}"),
             ("보조 정보 상한", f"{fmt.num(budget.get('supplement_cap'))} 추정 토큰 (B–E 공통)"),
             ("토큰 한도 방식", f"{budget.get('token_limit_mode')} (관측만, 강제 아님)"),
@@ -129,19 +135,38 @@ def _interval(c):
     return f"[{fmt.signed_tokens(c['ci_lower'])}, {fmt.signed_tokens(c['ci_upper'])}]"
 
 
+def judgement(export: dict, c: dict | None) -> str:
+    """The conclusion a contrast supports, read from its interpretation status and interval."""
+    if c is None:
+        return "N/A"
+    judging = export.get("status") == "EVALUATION_IN_PROGRESS"
+    status = c.get("interpretation_status")
+    if status == "NO_COMPLETE_BLOCKS":
+        return "판정 대기 — 모든 반복이 판정된 과제 없음" if judging else "계산 불가 — 완전한 과제 블록 없음"
+    if status == "EXPLORATORY_NO_INTERVAL":
+        text = "결론 불충분 — 구간 방법 미승인 (탐색적 점추정)"
+    elif status == "ESTIMATED":
+        text = ("구간이 0을 벗어남 — 탐색적, 재현 필요" if c["ci_lower"] > 0 or c["ci_upper"] < 0
+                else "결론 불충분 — 구간이 0을 포함")
+    else:
+        text = f"구간 없음 ({status})"
+    return text + (" · 잠정" if judging else "")
+
+
 def rq_rows(export: dict) -> list[dict]:
-    rows = [("RQ1 · DCC는 성공당 비용을 줄이는가", "P-R1 = CPS(C) − CPS(B)", "P-R1", "결론 불충분 — 구간이 0을 포함"),
-            ("RQ2 · 그래프 복구가 일반 재시도보다 나은가", "P-R2 공통 실패 체크포인트 복구율", None, "NOT_RUN — 측정하지 않음 (AMD-01 §7.2)"),
-            ("RQ3 · 통합 정책의 추가 이득", "P-R3 = E − max(C, D)", "P-R3", "결론 불충분 — 구간 방법 미승인"),
-            ("RQ4 · 구성 요소별 가치", "AB1–AB4", None, "NOT_RUN — Emergency 생략"),
-            ("참고 · 전체 시스템 대 기본 Codex", "E − A", "E-A", "결론 불충분"),
-            ("참고 · 2×2 DCC 주효과", "CTX_MAIN", "CTX_MAIN", "결론 불충분"),
-            ("참고 · 2×2 Graph 주효과", "GRAPH_MAIN", "GRAPH_MAIN", "결론 불충분 — 아래 해석 주의 참고")]
+    rows = [("RQ1 · DCC는 성공당 비용을 줄이는가", "P-R1 = CPS(C) − CPS(B)", "P-R1", None),
+            ("RQ2 · 그래프 복구가 일반 재시도보다 나은가", "P-R2 공통 실패 체크포인트 복구율", None, "NOT_RUN — 이번 실험 범위 밖"),
+            ("RQ3 · 통합 정책의 추가 이득", "P-R3 = E − max(C, D)", "P-R3", None),
+            ("RQ4 · 구성 요소별 가치", "AB1–AB4", None, "NOT_RUN — 이번 실험 범위 밖"),
+            ("참고 · 전체 시스템 대 기본 Codex", "E − A", "E-A", None),
+            ("참고 · 2×2 DCC 주효과", "CTX_MAIN", "CTX_MAIN", None),
+            ("참고 · 2×2 Graph 주효과", "GRAPH_MAIN", "GRAPH_MAIN", None)]
     out = []
-    for question, label, cid, judgement in rows:
+    for question, label, cid, fixed in rows:
         c = contrast(export, cid) if cid else None
+        judgement_text = fixed or judgement(export, c)
         out.append({"연구 질문": question, "사전 지정 대비": label, "점추정": _effect(c) if cid else "미측정",
-                    "95% 구간": _interval(c) if cid else "N/A", "판단": judgement})
+                    "95% 구간": _interval(c) if cid else "N/A", "판단": judgement_text})
     return out
 
 
@@ -160,7 +185,8 @@ def interpretation(export: dict) -> str | None:
     for p in pairs.get("verdict_diverged_all_messages_identical") or []:
         text += (f" {p['task_id']}의 {'·'.join(p['pair'])}는 {p['turns'][0]}개 턴 모두 바이트 동일한 메시지를 받았지만 판정이 "
                  f"{' / '.join(p['verdict'])}로 갈렸다.")
-    return text + " 1회 반복 설계에서는 모델 비결정성이 조건 간 차이와 같은 크기로 나타난다. (사후 기술 분석, 사전 등록 아님)"
+    return text + (f" 같은 입력에서도 모델 비결정성으로 판정이 갈릴 수 있으므로 반복 {(export.get('meta') or {}).get('repetitions')}회의 "
+                   "차이를 정책 효과로 단정하지 않는다. (사후 기술 분석, 사전 등록 아님)")
 
 
 def matrix_rows(export: dict) -> list[dict]:
@@ -173,7 +199,7 @@ def matrix_rows(export: dict) -> list[dict]:
             note = " NSC" if s.get("stop_reason") == "NO_SAFE_CONTINUATION" else ""
             note += " †" if not ok and s.get("final_public") == "PASS" else ""
             label, outcome = f"{'✓ S' if ok else '✗ F'} ({s.get('turns')}턴){note}", "PASS" if ok else "FAIL"
-        out.append({"과제": s["task_id"], "조건": COND_LABEL.get(s["condition"], s["condition"]), "결과": outcome,
+        out.append({"과제": s["task_id"], "조건": COND_LABEL.get(s["condition"], s["condition"]), "반복": s.get("repetition"), "결과": outcome,
                     "표시": label, "턴": s.get("turns"), "종료": s.get("stop_reason"), "토큰": s.get("model_tokens"),
                     "run_id": s.get("selected_run_id")})
     return out
@@ -199,13 +225,14 @@ def policy_text(p: dict | None) -> str:
 
 def run_summary(run: dict) -> list[tuple[str, str]]:
     r, v = run.get("report") or {}, run.get("verdict")
-    return [("run_id", f"{run.get('run_id')} · {run.get('slot_id') or 'S3 합성'}"),
+    return [("run_id", f"{run.get('run_id')} · {run.get('slot_id') or '슬롯 미상'}"
+                       f"{' · ' + str(run['repetition']) + '회차' if run.get('repetition') else ''}"),
             ("과제 · 조건", f"{run.get('task_id')} · {COND_LABEL.get(run.get('condition'), run.get('condition'))}"),
             ("정책 (manifest)", policy_text(run.get("policy"))),
             ("종료", f"{r.get('stop_reason')} · 턴 {r.get('turns_used')} · 복구 {r.get('recoveries_delivered')} · {fmt.secs(r.get('elapsed_ms'))}"),
             ("공개 검사 (1턴 → 최종)", f"{run.get('first_turn_public') or '기록 없음'} → {r.get('public_check_status') or '기록 없음'}"),
             ("독립 판정", (f"{v.get('status')} (기능 {v.get('functional_status')} · 회귀 {v.get('regression_status')} · 지침 "
-                          f"{v.get('instruction_status')}{' · ' + v['error_code'] if v.get('error_code') else ''})") if v else "독립 판정 없음 (합성 검증)"),
+                          f"{v.get('instruction_status')}{' · ' + v['error_code'] if v.get('error_code') else ''})") if v else "판정 대기 (큐레이터 판정 전, 결측으로 집계)"),
             ("변경 파일", ", ".join(r.get("changed_paths") or []) or "없음 (빈 패치)"),
             ("모델 토큰", fmt.num(r.get("observed_model_tokens"))),
             ("경고", ", ".join(r.get("warnings") or []) or "없음")]
@@ -529,7 +556,7 @@ def replay_step(case: dict, step: int) -> list[tuple]:
     r, v = run.get("report") or {}, run.get("verdict")
     out = [("kv", [("종료 사유", r.get("stop_reason")), ("턴 · 복구", f"{r.get('turns_used')} · {r.get('recoveries_delivered')}"),
                    ("최종 공개 검사", r.get("public_check_status")),
-                   ("독립 판정", f"{v.get('status')} (기능 {v.get('functional_status')} · 회귀 {v.get('regression_status')} · 지침 {v.get('instruction_status')})" if v else "독립 판정 없음 (합성 검증)"),
+                   ("독립 판정", f"{v.get('status')} (기능 {v.get('functional_status')} · 회귀 {v.get('regression_status')} · 지침 {v.get('instruction_status')})" if v else "판정 대기 (큐레이터 판정 전, 결측으로 집계)"),
                    ("변경 파일", ", ".join(r.get("changed_paths") or []) or "없음 (빈 패치)"),
                    ("모델 토큰 · 시간", f"{fmt.num(r.get('observed_model_tokens'))} · {fmt.secs(r.get('elapsed_ms'))}")])]
     if r.get("stop_reason") == "NO_SAFE_CONTINUATION":

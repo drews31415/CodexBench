@@ -9,7 +9,7 @@ from . import charts, data, fmt, models
 from .fmt import COND_LABEL, CONDITIONS
 
 PAGES = {"overview": "개요", "compare": "조건 비교", "trace": "실행 추적", "graph": "그래프 탐색",
-         "context": "컨텍스트", "replay": "복구 Replay", "audit": "실험 감사"}
+         "context": "컨텍스트", "replay": "Trajectory 분석", "audit": "실험 감사"}
 SOURCE_NOTE = "모든 화면은 저장소의 public_data(실험 산출물에서 내보낸 공개 데이터)만 읽는다 · 모델·Codex 호출 없음"
 
 
@@ -118,14 +118,14 @@ def compare(ctx):
     note = models.interpretation(export)
     if note:
         st.info(note)
-    st.caption(f"출처: {export.get('public_dir')}/paired_contrasts.csv · AMD-01 §8: 유의성 검정·비열등성 판정 없음")
+    st.caption(f"출처: {export.get('public_dir')}/paired_contrasts.csv · 동결 분석 설정: 유의성 검정·비열등성 판정 없음 (탐색적)")
 
 
 def _run_picker(ctx):
     export = ctx["export"]
     tasks = models.tasks(export)
     left, right = st.columns(2)
-    task = _pick("task", tasks, "AAH-D04", "과제", container=left,
+    task = _pick("task", tasks, tasks[0] if tasks else None, "과제", container=left,
                  format_func=lambda t: f"{t} · {(export.get('tasks') or {}).get(t, {}).get('task_family_id', '')}")
     cond = _pick("cond", list(CONDITIONS), "E", "조건", container=right, format_func=COND_LABEL.get)
     return models.slot_run(export, task, cond) if task else None, task
@@ -170,8 +170,6 @@ def graph(ctx):
     by_key = {e["key"]: e for e in entries}
     key = _pick("graph", keys, keys[0], "그래프 진단 기록", format_func=lambda k: f"[{by_key[k]['group']}] {by_key[k]['title']}")
     entry = by_key[key]
-    if entry["synthetic"]:
-        st.warning("S3 합성 검증 기록 — 스크립트 어댑터, 모델 호출 0건. 그래프 진단 메커니즘의 동작 증거이며 라이브 실험 결과가 아니다.")
     model = models.graph_model(entry)
     _tiles(model["tiles"])
     _callout(*model["explain"])
@@ -218,7 +216,7 @@ def context(ctx):
 
 def replay(ctx):
     cases = models.replay_cases(ctx["export"], ctx["synthetic"])
-    st.info("Replay — 저장된 실행 기록을 단계별로 다시 보여 준다. 모델이나 Codex를 호출하지 않으며 라이브 실행이 아니다.")
+    st.info("Trajectory 분석 — 저장된 실행 기록을 단계별로 다시 보여 준다. 모델이나 Codex를 호출하지 않으며 라이브 실행이 아니다.")
     if not cases:
         st.caption("재생할 기록이 없다.")
         return
@@ -230,8 +228,6 @@ def replay(ctx):
 
     key = _pick("case", keys, keys[0], "재생할 실행 기록", format_func=lambda k: f"[{by_key[k]['group']}] {by_key[k]['title']}", on_change=reset)
     case = by_key[key]
-    if case["synthetic"]:
-        st.warning("S3 합성 검증 기록 (스크립트 어댑터, 모델 호출 0건). 메커니즘 동작 증거이며 실험 결과가 아니다.")
     st.caption(f"run_id {case['run'].get('run_id')} · {models.policy_text(case['run'].get('policy'))}")
     autoplay = st.toggle("자동 재생 (2초 간격)", key="autoplay")
 
@@ -285,11 +281,11 @@ def audit(ctx):
         if other.get("derived"):
             finalized.append(other)
     if finalized:
-        st.subheader("에이전트 셸 명령 결과 (결함 발견의 근거)")
+        st.subheader("에이전트 셸 명령 결과")
         rows = models.command_rows(finalized)
         st.altair_chart(charts.commands(rows), width="stretch")
         _table(rows)
-        st.caption("v1의 비정상 종료는 모두 MXC launcher SYSTEMROOT 누락 오류였다(제한 원시 로그 검토, EL-20261127-034). v2의 exit ≠ 0은 실패하는 테스트 실행 등 정상 결과다.")
+        st.caption("exit ≠ 0에는 실패하는 테스트 실행 등 정상 결과가 포함된다.")
     if export.get("meta") and (export["meta"].get("freeze") or {}).get("sha256"):
         st.subheader("동결과 승인 (해시 사슬)")
         _kv(models.hash_chain(export))
@@ -329,7 +325,7 @@ def run_app():
         entries = store.experiments_in(release)
         labels = {e["key"]: f"{e.get('label') or e['key']} · {e.get('status_label') or e.get('status')}" for e in entries}
         primary = (store.release(release) or {}).get("primary") if release != data.LATEST else None
-        default_exp = primary or next((e["key"] for e in entries if e.get("status") in ("VALID", "VALID_EXPLORATORY")), None)
+        default_exp = primary or next((e["key"] for e in entries if e.get("status") in ("VALID", "VALID_EXPLORATORY", "EVALUATION_IN_PROGRESS")), None)
         exp_key = _pick("exp", list(labels), default_exp, "실험", format_func=labels.get, container=st.sidebar)
         page = st.radio("화면", list(PAGES), format_func=PAGES.get, key="page",
                         index=list(PAGES).index(st.query_params.get("page")) if st.query_params.get("page") in PAGES else 0)

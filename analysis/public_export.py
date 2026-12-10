@@ -44,7 +44,7 @@ STORE = Path("public_data")
 REGISTRY = Path("configs/dashboard/experiments.json")
 EXPORTER_VERSION = "public-export-1"
 FINAL = {"VALID", "VALID_EXPLORATORY", "INVALID_INFRA_COMPROMISED", "UNREVIEWED"}
-OPEN = {"IN_PROGRESS", "ANALYSIS_PENDING"}
+OPEN = {"IN_PROGRESS", "ANALYSIS_PENDING", "EVALUATION_IN_PROGRESS"}
 STATUS_FIELDS = ("status", "status_label", "status_reason", "status_source", "validity", "superseded_by",
                  "timeline", "label", "registry_warnings")
 TERMINAL_DISPOSITIONS = {"VALID_SUCCESS", "VALID_FAILURE", "MISSING_INFRA", "NOT_RUN_BUDGET"}
@@ -80,7 +80,11 @@ def discover(root: Path = CHECKOUT, registry: dict | None = None) -> list[dict]:
                 continue
             analyses.setdefault(experiment_id, []).append(_rel(root, Path(path).parent))
     found = []
-    for pattern in registry["discovery"]["raw_roots"]:
+    for experiment_id, entry in sorted(registry["experiments"].items()):
+        if entry.get("kind") == "track_b" and (root / entry["raw"] / "slots.jsonl").is_file():
+            found.append({"experiment_id": experiment_id, "raw": entry["raw"], "kind": "track_b",
+                          "analysis_dir": None, "analysis_candidates": [], "registered": True})
+    for pattern in registry["discovery"].get("raw_roots", []):
         for path in sorted(glob.glob(str(root / pattern / "experiment.json"))):
             raw = Path(path).parent
             experiment_id = json.loads(Path(path).read_text(encoding="utf-8")).get("experiment_id")
@@ -93,9 +97,14 @@ def discover(root: Path = CHECKOUT, registry: dict | None = None) -> list[dict]:
     return found
 
 
-def assess(root: Path, raw: str) -> tuple[list[dict], dict]:
+def assess(root: Path, raw: str, found: dict | None = None) -> tuple[list[dict], dict]:
     """Left-joined slot rows (main_analysis.ingest) and the experiment's progress."""
     from analysis import main_analysis
+
+    if found and found.get("kind") == "track_b":
+        from analysis import track_b_analysis
+        rows, inputs, _ = track_b_analysis.ingest(root, raw=Path(raw))
+        return rows, {"progress": track_b_analysis.progress(rows), "inputs": inputs}
 
     rows, inputs, _ = main_analysis.ingest(root / raw)
     counts: dict[str, int] = {}
@@ -142,6 +151,8 @@ def build_experiment_export(root: Path, registry: dict, found: dict) -> tuple[di
     """Export one experiment: (export, analysis files, source inputs)."""
     experiment_id = found["experiment_id"]
     entry = registry["experiments"].get(experiment_id)
+    if found.get("kind") == "track_b":
+        return _track_b_export(root, registry, found, entry)
     rows, assessed = assess(root, found["raw"])
     status, source, warnings = resolve_status(entry, assessed["progress"], found["analysis_dir"])
     if found["analysis_dir"] is None and len(found["analysis_candidates"]) > 1:
@@ -164,6 +175,38 @@ def build_experiment_export(root: Path, registry: dict, found: dict) -> tuple[di
     sb.assert_public(export)
     inputs = {**reader.inputs, **{f"{found['raw']}/{k}": v for k, v in assessed["inputs"].items()}}
     return export, files, dict(sorted(inputs.items()))
+
+
+def resolve_track_b_status(entry: dict | None, progress: dict) -> tuple[str, str, list[str]]:
+    """Track B runs every slot first and is judged afterwards: metrics are published while verdicts arrive
+    (EVALUATION_IN_PROGRESS, values provisional); registry validity applies only once every slot is judged."""
+    if not progress["attempted"] == progress["planned"]:
+        return resolve_status(entry, progress, None)
+    if not progress["complete"]:
+        warnings = ["REGISTRY_STATUS_IGNORED_EVALUATION_INCOMPLETE"] if entry and entry.get("status") in FINAL else []
+        return "EVALUATION_IN_PROGRESS", "auto", warnings
+    if entry and entry.get("status"):
+        return entry["status"], "registry", []
+    return "UNREVIEWED", "auto", []
+
+
+def _track_b_export(root: Path, registry: dict, found: dict, entry: dict | None):
+    from analysis import track_b_analysis
+
+    experiment_id = found["experiment_id"]
+    export, files, inputs, progress = track_b_analysis.build_export(root, experiment_id, entry or {})
+    status, source, warnings = resolve_track_b_status(entry, progress)
+    block = _status_block(registry, entry, status, source, warnings)
+    if status == "EVALUATION_IN_PROGRESS":
+        block["status_reason"] = ("120개 슬롯 실행은 끝났고 독립 판정(비공개 검사)이 진행 중이다. 판정이 없는 슬롯은 결측으로 "
+                                  "두며 채우지 않는다. 판정이 들어올 때마다 수치가 바뀌는 잠정값이다.")
+    export.update(block)
+    export["validity"] = status
+    export["progress"] = progress
+    export["source"] = {"raw_root": found["raw"], "analysis_dir": None, "analysis_candidates": [],
+                        "freeze": (entry or {}).get("freeze")}
+    sb.assert_public(export)
+    return export, files, inputs
 
 
 def _open_experiment_export(reader, experiment_id, found, rows, entry, public_dir) -> dict:
@@ -439,9 +482,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "discover":
             for found in discover(CHECKOUT, registry):
-                _, assessed = assess(CHECKOUT, found["raw"])
-                status, source, warnings = resolve_status(registry["experiments"].get(found["experiment_id"]),
-                                                          assessed["progress"], found["analysis_dir"])
+                _, assessed = assess(CHECKOUT, found["raw"], found)
+                entry = registry["experiments"].get(found["experiment_id"])
+                status, source, warnings = (resolve_track_b_status(entry, assessed["progress"])
+                                            if found.get("kind") == "track_b" else
+                                            resolve_status(entry, assessed["progress"], found["analysis_dir"]))
                 p = assessed["progress"]
                 print(f"{found['experiment_id']} status={status} ({source}) evaluated={p['evaluated']}/{p['planned']} "
                       f"analysis={found['analysis_dir']} {' '.join(warnings)}".rstrip())

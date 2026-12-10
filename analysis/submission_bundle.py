@@ -678,6 +678,11 @@ def recompute_problems(experiment_id: str, files: dict[str, bytes], exp: dict) -
             problems.append(f"{experiment_id}: {name} hash differs from analysis.json outputs")
     config = (main_analysis.AMD01_ANALYSIS_CONFIG if analysis["config_sha256"] == main_analysis.AMD01_CONFIG_SHA256
               else main_analysis.ANALYSIS_CONFIG)
+    track_b = CHECKOUT / "configs/track_b/aah-track-b-main-v1-freeze.json"
+    if track_b.is_file():  # track B (DL-045): the analysis configuration frozen with the Main schedule
+        frozen = json.loads(track_b.read_text(encoding="utf-8"))["analysis"]
+        if main_analysis.sha256_bytes(main_analysis.canonical_json_bytes(frozen)) == analysis["config_sha256"]:
+            config = frozen
     if main_analysis.sha256_bytes(main_analysis.canonical_json_bytes(config)) != analysis["config_sha256"]:
         return problems + [f"{experiment_id}: analysis configuration not recognised"], None
     rows = _typed_status_rows(files["run_status.csv"])

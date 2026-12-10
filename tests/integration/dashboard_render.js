@@ -22,7 +22,8 @@ vm.runInContext(app, ctx);
 const A = ctx.AAHDashboard;
 const data = grab("aah-data");
 const info = A.init(data, grab("aah-figures"));
-const bad = /undefined|NaN|\[object Object\]|화면을 그리는 중 오류/;
+// Word boundaries: a real test name such as test_undefined_value is data, not a rendering bug.
+const bad = /\bundefined\b|\bNaN\b|\[object Object\]|화면을 그리는 중 오류/;
 const fails = [];
 const probes = {};
 const graphs = new Set();
@@ -43,30 +44,36 @@ for (const rid of info.releases) {
   probes["release:" + rid] = check("overview " + rid, A.view(A.parseHash("#overview?release=" + enc(rid))));
   for (const e of scope.exps) {
     const base = "release=" + enc(rid) + "&exp=" + enc(e);
-    for (const tab of ["overview", "benchmark", "replay", "graph", "context"]) {
+    for (const tab of ["overview", "benchmark", "replay", "compare"]) {
       probes[tab + ":" + rid + ":" + e] = check(tab + " " + rid + " " + e, A.view(A.parseHash("#" + tab + "?" + base)));
     }
     for (const task of Object.keys((data.experiments[e] || {}).tasks || {})) {
       for (const c of A.COND) {
-        // Old "#trace" links open the same run in the Replay.
+        // Old "#trace" and "#context" links open the same run in the Trajectory view.
         check("trace " + base + " " + task + " " + c, A.view(A.parseHash("#trace?" + base + "&task=" + task + "&cond=" + c)));
         check("context " + base + " " + task + " " + c, A.view(A.parseHash("#context?" + base + "&task=" + task + "&cond=" + c)));
       }
     }
-    const o = A.options({ tab: "graph", release: rid, exp: e });
+    const o = A.options({ tab: "replay", release: rid, exp: e });
     for (const g of o.graphKeys) {
       graphs.add(g);
-      probes["graph:" + g] = check("graph " + g, A.view(A.parseHash("#graph?" + base + "&graph=" + enc(g))));
-    }
-    for (const t of o.repoTasks || []) {
-      repos.add(t);
-      probes["repo:" + t] = check("repo graph " + base + " " + t, A.view(A.parseHash("#graph?" + base + "&gmode=repo&rtask=" + enc(t))));
+      const [x, run, iv] = g.split("|");
+      probes["graph:" + g] = check("graph " + g, A.view(A.parseHash("#replay?" + base + "&case=" + enc(x + "|" + run) + "&sub=graph&giv=" + enc(iv))));
+      // An old "#graph?graph=<exp>|<run>|<intervention>" link opens the same diagnosis record.
+      check("old graph link " + g, A.view(A.parseHash("#graph?" + base + "&graph=" + enc(g))));
     }
     for (const k of o.caseKeys) {
       cases.add(k);
       for (let s = 0; s < info.steps; s += 1) {
         check("replay " + k + " " + s, A.view(A.parseHash("#replay?" + base + "&case=" + enc(k) + "&step=" + s)));
       }
+      for (const sub of ["graph", "context"]) probes["sub:" + sub + ":" + k] = check(sub + " " + k, A.view(A.parseHash("#replay?" + base + "&case=" + enc(k) + "&sub=" + sub)));
+      // every run on the left with its default partner, and against every run of the same task on the right
+      check("compare " + k, A.view(A.parseHash("#compare?" + base + "&left=" + enc(k))));
+    }
+    for (const k of o.caseKeys) {
+      const task = (data.experiments[e].runs[k.split("|")[1]] || {}).task_id;
+      for (const k2 of o.caseKeys.filter((x) => (data.experiments[e].runs[x.split("|")[1]] || {}).task_id === task)) check("compare " + k + " " + k2, A.view(A.parseHash("#compare?" + base + "&left=" + enc(k) + "&right=" + enc(k2))));
     }
   }
 }
@@ -74,8 +81,9 @@ probes.badHash = check("bad hash", A.view(A.parseHash("#nope?release=zzz&exp=zzz
 if (A.picks) {
   probes.picks = JSON.stringify(A.picks({}), (k, v) => (k === "run" || k === "iv" || k === "exp" && typeof v === "object" ? undefined : v));
   probes.badGraph = check("bad graph", A.view(A.parseHash("#graph?graph=nope")));
-  probes.badRepo = check("bad repo", A.view(A.parseHash("#graph?gmode=repo&rtask=nope")));
+  probes.badIv = check("bad intervention", A.view(A.parseHash("#replay?sub=graph&giv=nope")));
   probes.badCase = check("bad case", A.view(A.parseHash("#replay?case=nope")));
+  probes.badCompare = check("bad compare", A.view(A.parseHash("#compare?left=nope&right=nope")));
 }
 if (A.wfSteps) {
   // Workflow Graph step assignment over every public run: sequence order never moves backwards, the first Codex turn is
@@ -111,11 +119,11 @@ const summary = { kind: info.kind, releases: info.releases.length, graphs: graph
 A.init(null, {});
 probes.empty = A.view(A.parseHash("#overview"));
 A.init({ experiments: {}, synthetic: { runs: {} } }, {});
-for (const tab of ["overview", "benchmark", "trace", "graph", "context", "replay", "audit"]) {
+for (const tab of ["overview", "benchmark", "trace", "graph", "context", "replay", "compare", "audit"]) {
   check("no experiments " + tab, A.view(A.parseHash("#" + tab)));
 }
 A.init({ schema_version: "1.0", catalog: { releases: [], experiments: [] }, experiments: {}, synthetic: [], releases: {} }, {});
-for (const tab of ["overview", "benchmark", "trace", "graph", "context", "replay", "audit"]) {
+for (const tab of ["overview", "benchmark", "trace", "graph", "context", "replay", "compare", "audit"]) {
   check("empty site " + tab, A.view(A.parseHash("#" + tab)));
 }
 process.stdout.write(JSON.stringify({ views, ...summary, fails, probes }) + "\n");

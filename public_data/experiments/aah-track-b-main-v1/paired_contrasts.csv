@@ -1,0 +1,12 @@
+contrast_id,unit,n_tasks,n_clusters,effect,ci_lower,ci_upper,undefined_replicates,interpretation_status
+P-R1,tokens_per_success,0,0,,,,,NO_COMPLETE_BLOCKS
+P-R3,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+E-B,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+C-B,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+D-B,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+E-C,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+E-D,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+E-A,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+CTX_MAIN,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+GRAPH_MAIN,pp,0,0,,,,,NO_COMPLETE_BLOCKS
+INTERACTION,pp,0,0,,,,,NO_COMPLETE_BLOCKS
