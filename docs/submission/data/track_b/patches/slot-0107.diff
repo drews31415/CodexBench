@@ -1,0 +1,41 @@
+diff --git a/conan/tools/files/__init__.py b/conan/tools/files/__init__.py
+--- a/conan/tools/files/__init__.py
++++ b/conan/tools/files/__init__.py
+@@ -6,4 +6,4 @@
+ from conan.tools.files.packager import AutoPackager
+ from conan.tools.files.symlinks import symlinks
+ from conan.tools.files.copy_pattern import copy
+-from conan.tools.files.conandata import update_conandata, trim_conandata
++from conan.tools.files.conandata import update_conandata, trim_conandata, from_git
+diff --git a/conan/tools/files/conandata.py b/conan/tools/files/conandata.py
+--- a/conan/tools/files/conandata.py
++++ b/conan/tools/files/conandata.py
+@@ -41,6 +41,28 @@
+     save(path, new_content)
+ 
+ 
++def from_git(conanfile, folder=".", remote="origin", repository=False):
++    """Capture the Git URL and commit in the ``scm`` section of conandata.yml.
++
++    Intended for use from the recipe's ``export()`` method. For example::
++
++        from conan.tools.files import from_git
++
++        def export(self):
++            from_git(self)
++
++    :param conanfile: The current recipe object. Always use ``self``.
++    :param folder: Folder containing the Git checkout, by default the recipe folder.
++    :param remote: Name of the Git remote, ``origin`` by default.
++    :param repository: Capture the repository commit instead of the folder commit.
++    """
++    from conan.tools.scm import Git
++
++    git = Git(conanfile, folder)
++    url, commit = git.get_url_and_commit(remote=remote, repository=repository)
++    update_conandata(conanfile, {"scm": {"commit": commit, "url": url}})
++
++
+ def trim_conandata(conanfile):
+     """
+     Tool to modify the ``conandata.yml`` once it is exported, to limit it to the current version

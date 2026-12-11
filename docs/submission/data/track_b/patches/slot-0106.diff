@@ -1,0 +1,47 @@
+diff --git a/conan/tools/files/conandata.py b/conan/tools/files/conandata.py
+--- a/conan/tools/files/conandata.py
++++ b/conan/tools/files/conandata.py
+@@ -58,6 +58,9 @@
+     version = str(conanfile.version)
+     result = {}
+     for k, v in conandata.items():
++        if k == "scm":
++            result[k] = v
++            continue
+         if not isinstance(v, dict):
+             result[k] = v
+             continue  # to allow user extra conandata, common to all versions
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -2,6 +2,7 @@
+ import os
+ 
+ from conan.tools.files import chdir
++from conan.tools.files.conandata import update_conandata
+ from conan.errors import ConanException
+ from conans.model.conf import ConfDefinition
+ from conans.util.files import mkdir
+@@ -180,6 +181,22 @@
+                                        "computer".format(commit, remote))
+         return self.get_repo_root(), commit
+ 
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Capture the current Git URL and commit in the recipe's ``scm`` conandata section.
++
++        Call this from ``export()``. The resulting data can be read through
++        ``self.conan_data["scm"]`` in later recipe methods.
++        """
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        update_conandata(self._conanfile, {"scm": {"url": url, "commit": commit}})
++
++    def checkout_from_conandata_coordinates(self):
++        """Clone and check out the coordinates stored by :meth:`coordinates_to_conandata`."""
++        scm_data = self._conanfile.conan_data["scm"]
++        self.clone(scm_data["url"], target=".")
++        self.checkout(scm_data["commit"])
++
++
+     def get_repo_root(self):
+         """
+         Get the current repository top folder with ``git rev-parse --show-toplevel``

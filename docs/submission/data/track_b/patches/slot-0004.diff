@@ -1,0 +1,89 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -62,9 +62,17 @@
+                 # top-level subquery in DML like: 1) create table foo as (subquery); 2) insert into foo (subquery)
+                 # subquery here isn't added as read source, and it inherits DML-level write_columns if parsed
+                 if subquery_segment := segment.get_child(
+-                    "select_statement", "set_expression"
++                    "select_statement", "set_expression", "bracketed"
+                 ):
+-                    holder |= self.delegate_to_select(subquery_segment, holder)
++                    while subquery_segment.type == "bracketed":
++                        nested = subquery_segment.get_child(
++                            "select_statement", "set_expression", "bracketed"
++                        )
++                        if nested is None:
++                            break
++                        subquery_segment = nested
++                    if subquery_segment.type in ("select_statement", "set_expression"):
++                        holder |= self.delegate_to_select(subquery_segment, holder)
+ 
+             elif segment.type == "bracketed":
+                 # In case of bracketed column reference, add these target columns to holder
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -227,6 +227,10 @@
+                 # so that each handler don't have to worry about what's inside subquery
+                 subqueries.append(sq)
+ 
++            # INSERT ... (columns) (SELECT ...) may be grouped as a
++            # Parenthesis after sqlparse's DML grouping. The keyword handler
++            # treats SELECT as the query start, so the trailing parenthesis
++            # otherwise never gets considered a source.
+             for current_handler in current_handlers:
+                 current_handler.handle(sub_token, holder)
+ 
+@@ -270,10 +274,31 @@
+                 ],
+                 [],
+             )
++        elif isinstance(token, Parenthesis) and is_subquery(token):
++            # A DML query may be wrapped in one or more parentheses at the
++            # statement level (for example INSERT ... ((SELECT ...))).
++            inner = token
++            while True:
++                idx, nested = inner.token_next_by(i=Parenthesis)
++                if nested is None or not all(
++                    is_token_negligible(t) for t in inner.tokens[1:idx]
++                ):
++                    break
++                inner = nested
++            result = [SqlParseSubQuery.of(inner, None)]
++        elif isinstance(token, Parenthesis):
++            # CREATE VIEW ... AS (SELECT ...) can be grouped inside the
++            # view Identifier rather than as a statement level token.
++            result = reduce(
++                add,
++                [cls.parse_subquery(sub_token) for sub_token in token.get_sublists()],
++                [],
++            )
+         elif is_subquery(token):
+             # Parenthesis for SubQuery without alias, this is valid syntax for certain SQL dialect
+             result = [SqlParseSubQuery.of(token, None)]
+         return result
++
+ 
+     @classmethod
+     def _parse_subquery(
+diff --git a/tests/sql/table/test_aah_public_repro.py b/tests/sql/table/test_aah_public_repro.py
+--- a/tests/sql/table/test_aah_public_repro.py
++++ b/tests/sql/table/test_aah_public_repro.py
+@@ -32,3 +32,16 @@
+     #   Target Tables:
+     #       <default>.tab1
+     assert sorted(str(t) for t in lr.target_tables) == ["<default>.tab1"]
++
++
++@pytest.mark.parametrize(
++    "sql",
++    [
++        "CREATE VIEW my_view (random1,random2) AS ((SELECT col1,col2 FROM tbl))",
++        "CREATE VIEW my_view (random1,random2) AS (((SELECT col1,col2 FROM tbl)))",
++    ],
++)
++def test_parenthesized_top_level_subquery_in_create_view(sql):
++    lr = LineageRunner(sql, dialect="redshift")
++    assert sorted(str(t) for t in lr.source_tables) == ["<default>.tbl"]
++    assert sorted(str(t) for t in lr.target_tables) == ["<default>.my_view"]

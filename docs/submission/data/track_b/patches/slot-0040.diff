@@ -1,0 +1,92 @@
+diff --git a/conan/api/model.py b/conan/api/model.py
+--- a/conan/api/model.py
++++ b/conan/api/model.py
+@@ -99,7 +99,8 @@
+                         remote_list.add_refs([pyref])
+ 
+             recipe = node["recipe"]
+-            if recipe in (RECIPE_EDITABLE, RECIPE_CONSUMER, RECIPE_VIRTUAL, RECIPE_PLATFORM):
++            if recipe in (RECIPE_EDITABLE, RECIPE_CONSUMER, RECIPE_VIRTUAL, RECIPE_PLATFORM) and \
++                    not (recipe == RECIPE_CONSUMER and node.get("package_id") is not None):
+                 continue
+ 
+             ref = node["ref"]
+diff --git a/conan/cli/commands/create.py b/conan/cli/commands/create.py
+--- a/conan/cli/commands/create.py
++++ b/conan/cli/commands/create.py
+@@ -4,7 +4,7 @@
+ from conan.api.output import ConanOutput
+ from conan.cli.args import add_lockfile_args, add_common_install_arguments
+ from conan.cli.command import conan_command, OnceArgument
+-from conan.cli.commands.export import common_args_export
++from conan.cli.commands.export import common_args_export, package_reference
+ from conan.cli.formatters.graph import format_graph_json
+ from conan.cli.printers import print_profiles
+ from conan.cli.printers.graph import print_graph_packages, print_graph_basic
+@@ -12,7 +12,8 @@
+ from conans.util.files import mkdir, load
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                            "reference": package_reference})
+ def create(conan_api, parser, *args):
+     """
+     Create a package.
+@@ -109,7 +110,10 @@
+                  tested_python_requires=tested_python_requires, tested_graph=deps_graph)
+ 
+     conan_api.lockfile.save_lockfile(lockfile, args.lockfile_out, cwd)
++    package_node = next((node for node in deps_graph.nodes
++                         if node.ref == ref and node.package_id is not None and node.prev), None)
+     return {"graph": deps_graph,
++            "package_reference": package_node.pref if package_node else None,
+             "conan_api": conan_api}
+ 
+ 
+diff --git a/conan/cli/commands/export.py b/conan/cli/commands/export.py
+--- a/conan/cli/commands/export.py
++++ b/conan/cli/commands/export.py
+@@ -18,6 +18,10 @@
+ 
+ def pkglist_export(data):
+     cli_out_write(json.dumps(data["pkglist"], indent=4))
++
++
++def package_reference(data):
++    cli_out_write(data["package_reference"].repr_notime())
+ 
+ 
+ @conan_command(group="Creator", formatters={"json": json_export, "pkglist": pkglist_export})
+diff --git a/conan/cli/commands/export_pkg.py b/conan/cli/commands/export_pkg.py
+--- a/conan/cli/commands/export_pkg.py
++++ b/conan/cli/commands/export_pkg.py
+@@ -6,11 +6,13 @@
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.create import _get_test_conanfile_path
+ from conan.cli.formatters.graph import format_graph_json
++from conan.cli.commands.export import package_reference
+ from conan.cli.printers.graph import print_graph_basic
+ from conans.errors import ConanException
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                            "reference": package_reference})
+ def export_pkg(conan_api, parser, *args):
+     """
+     Create a package directly from pre-compiled binaries.
+@@ -87,6 +89,7 @@
+ 
+     ConanOutput().title("Exporting recipe and package to the cache")
+     conan_api.export.export_pkg(deps_graph, source_folder, output_folder)
++    package_ref = deps_graph.root.pref
+ 
+     lockfile = conan_api.lockfile.update_lockfile(lockfile, deps_graph, args.lockfile_packages,
+                                                   clean=args.lockfile_clean)
+@@ -99,4 +102,5 @@
+ 
+     conan_api.lockfile.save_lockfile(lockfile, args.lockfile_out, cwd)
+     return {"graph": deps_graph,
++            "package_reference": package_ref,
+             "conan_api": conan_api}

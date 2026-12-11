@@ -1,0 +1,46 @@
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -2,6 +2,7 @@
+ import os
+ 
+ from conan.tools.files import chdir
++from conan.tools.files import update_conandata
+ from conan.errors import ConanException
+ from conans.model.conf import ConfDefinition
+ from conans.util.files import mkdir
+@@ -178,7 +179,33 @@
+         self._conanfile.output.warning("Current commit {} doesn't exist in remote {}\n"
+                                        "This revision will not be buildable in other "
+                                        "computer".format(commit, remote))
+-        return self.get_repo_root(), commit
++
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Capture this repository's source coordinates in ``conandata.yml``.
++
++        The coordinates are stored under ``scm`` so they can be used by
++        :meth:`checkout_from_conandata_coordinates` in ``source()``.
++        """
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        update_conandata(self._conanfile,
++                         {"scm": {str(self._conanfile.version): {"url": url, "commit": commit}}})
++
++    def checkout_from_conandata_coordinates(self, subfolder=None):
++        """Checkout the source coordinates previously captured in conandata.yml."""
++        conanfile = self._conanfile
++        scm_data = conanfile.conan_data.get("scm", {})
++        coordinates = scm_data.get(str(conanfile.version), scm_data)
++        url = coordinates.get("url")
++        commit = coordinates.get("commit")
++        if not url or not commit:
++            raise ConanException("Missing 'scm.url' or 'scm.commit' in conandata.yml")
++        folder = self.folder if subfolder is None else os.path.join(self.folder, subfolder)
++        git = Git(conanfile, self.folder)
++        target = subfolder or "."
++        git.clone(url, target=target)
++        git = Git(conanfile, folder)
++        git.checkout(commit)
++        return git.get_repo_root(), commit
+ 
+     def get_repo_root(self):
+         """

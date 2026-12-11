@@ -1,0 +1,119 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -25,15 +25,32 @@
+                 if len(holder.write) > 1:
+                     raise SQLLineageException
+                 tgt_tbl = next(iter(holder.write))
++                metadata_provider = getattr(self, "metadata_provider", None)
++                metadata_columns = (
++                    metadata_provider.get_table_columns(tgt_tbl)
++                    if metadata_provider and isinstance(tgt_tbl, Table)
++                    else []
++                )
++                write_columns = holder.write_columns
++                if len(write_columns) == len(col_grp):
++                    target_columns = write_columns
++                elif len(metadata_columns) == len(col_grp):
++                    target_columns = metadata_columns
++                else:
++                    target_columns = []
+                 lateral_column_aliases: Dict[str, List[Column]] = {}
+                 for idx, tgt_col_from_query in enumerate(col_grp):
+                     tgt_col_from_query.parent = tgt_tbl
+-                    tgt_col_resolved = tgt_col_from_query
++                    tgt_col_resolved = (
++                        target_columns[idx]
++                        if target_columns
++                        else tgt_col_from_query
++                    )
+                     src_cols_resolved = []
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+                     ):
+-                        if len(write_columns := holder.write_columns) == len(col_grp):
++                        if len(write_columns) == len(col_grp):
+                             # example query: create view test (col3) select col1 as col2 from tab
+                             # without write_columns = [col3] information, by default src_col = col1 and tgt_col = col2
+                             # when write_columns exist and length matches, we want tgt_col = col3 instead of col2
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -113,6 +113,7 @@
+         holder = StatementLineageHolder()
+         src_flag = tgt_flag = update_flag = insert_flag = False
+         insert_columns = []
++        insert_column_list_specified = False
+         direct_source: Optional[Union[Table, SubQuery]] = None
+         for token in stmt.tokens:
+             if is_token_negligible(token):
+@@ -165,6 +166,7 @@
+                         holder.add_column_lineage(src_col, tgt_col)
+             elif insert_flag:
+                 if isinstance(token, Parenthesis):
++                    insert_column_list_specified = True
+                     t = token.tokens[1]
+                     identifiers = []
+                     if isinstance(t, Identifier):
+@@ -175,6 +177,7 @@
+                         tgt_col = Column(identifier.get_real_name())
+                         tgt_col.parent = list(holder.write)[0]
+                         insert_columns.append(tgt_col)
++                    holder.add_write_column(*insert_columns)
+                 elif insert_columns and isinstance(token, Values):
+                     for sub_token in token.tokens:
+                         if isinstance(sub_token, Parenthesis):
+@@ -188,9 +191,21 @@
+                                 if isinstance(identifier, Identifier):
+                                     src_col = Column(identifier.get_real_name())
+                                     src_col.parent = direct_source
+-                                    holder.add_column_lineage(
+-                                        src_col, insert_columns[i]
+-                                    )
++                                    if i < len(insert_columns):
++                                        tgt_col = insert_columns[i]
++                                    elif not insert_column_list_specified:
++                                        target_table = next(iter(holder.write), None)
++                                        target_columns = (
++                                            metadata_provider.get_table_columns(target_table)
++                                            if target_table is not None and metadata_provider
++                                            else []
++                                        )
++                                        if i >= len(target_columns):
++                                            continue
++                                        tgt_col = target_columns[i]
++                                    else:
++                                        continue
++                                    holder.add_column_lineage(src_col, tgt_col)
+                     insert_flag = False
+         return holder
+ 
+@@ -216,6 +231,9 @@
+         next_handlers = [
+             handler_cls() for handler_cls in NextTokenBaseHandler.__subclasses__()
+         ]
++        for handler in next_handlers:
++            if hasattr(handler, "metadata_provider"):
++                handler.metadata_provider = metadata_provider
+ 
+         subqueries = []
+         for sub_token in token.tokens:
+diff --git a/sqllineage/core/parser/sqlparse/handlers/source.py b/sqllineage/core/parser/sqlparse/handlers/source.py
+--- a/sqllineage/core/parser/sqlparse/handlers/source.py
++++ b/sqllineage/core/parser/sqlparse/handlers/source.py
+@@ -13,6 +13,7 @@
+ from sqlparse.tokens import Literal, Wildcard
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
++from sqllineage.core.metadata_provider import MetaDataProvider
+ from sqllineage.core.models import Path, SubQuery, Table
+ from sqllineage.core.parser import SourceHandlerMixin
+ from sqllineage.core.parser.sqlparse.handlers.base import NextTokenBaseHandler
+@@ -44,6 +45,7 @@
+         self.columns = []
+         self.tables = []
+         self.union_barriers = []
++        self.metadata_provider: Optional[MetaDataProvider] = None
+         super().__init__()
+ 
+     def _indicate(self, token: Token) -> bool:

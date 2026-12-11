@@ -1,0 +1,114 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,16 +3,18 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+-from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
++from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery, SqlFluffTable
+ from sqllineage.core.parser.sqlfluff.utils import (
+     find_from_expression_element,
+     find_table_identifier,
++    extract_column_qualifier,
+     list_child_segments,
+     list_join_clause,
+ )
+ from sqllineage.utils.entities import AnalyzerContext
++from sqllineage.utils.constant import EdgeType
+ 
+ 
+ class UpdateExtractor(BaseExtractor):
+@@ -27,7 +29,9 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         tgt_flag = False
+-        for segment in list_child_segments(statement):
++        target = None
++        segments = list_child_segments(statement)
++        for segment in segments:
+             if segment.type == "from_expression":
+                 # UPDATE with JOIN, mysql only syntax
+                 if table := self.find_table_from_from_expression_or_join_clause(
+@@ -40,6 +44,13 @@
+                     ):
+                         holder.add_read(table)
+ 
++            if segment.type == "from_clause":
++                if from_expression := segment.get_child("from_expression"):
++                    if table := self.find_table_from_from_expression_or_join_clause(
++                        from_expression, holder
++                    ):
++                        holder.add_read(table)
++
+             if segment.type == "keyword" and segment.raw_upper == "UPDATE":
+                 tgt_flag = True
+                 continue
+@@ -47,17 +58,40 @@
+             if tgt_flag:
+                 if table := self.find_table(segment):
+                     holder.add_write(table)
++                    target = table
+                 tgt_flag = False
+ 
+-            if segment.type == "from_clause":
+-                # UPDATE FROM, ansi syntax
+-                if from_expression := segment.get_child("from_expression"):
+-                    if table := self.find_table_from_from_expression_or_join_clause(
+-                        from_expression, holder
+-                    ):
+-                        holder.add_read(table)
++        for segment in segments:
++            if segment.type == "set_clause_list":
++                for set_clause in segment.get_children("set_clause"):
++                    columns = set_clause.get_children("column_reference")
++                    if len(columns) != 2 or target is None:
++                        continue
++                    src_cqt = extract_column_qualifier(columns[1])
++                    tgt_cqt = extract_column_qualifier(columns[0])
++                    if src_cqt is None or tgt_cqt is None:
++                        continue
++                    src_col = Column(src_cqt.column)
++                    src_col.parent = self._resolve_source(src_cqt.qualifier, holder)
++                    tgt_col = Column(tgt_cqt.column)
++                    tgt_col.parent = target
++                    holder.add_column_lineage(src_col, tgt_col)
+ 
+         return holder
++
++    @staticmethod
++    def _resolve_source(qualifier, holder):
++        """Resolve a SET expression qualifier to its FROM table or alias."""
++        if qualifier:
++            for table, alias, attrs in holder.graph.edges(data=True):
++                if attrs.get("type") == EdgeType.HAS_ALIAS and alias == qualifier:
++                    return table
++        if len(holder.read) == 1:
++            return next(iter(holder.read))
++        for table in holder.read:
++            if table.raw_name == qualifier or str(table) == qualifier:
++                return table
++        return None
+ 
+     def find_table_from_from_expression_or_join_clause(
+         self, segment, holder
+@@ -65,9 +99,15 @@
+         table: Optional[Union[Table, SubQuery]] = None
+         if from_expression_element := find_from_expression_element(segment):
+             if table_identifier := find_table_identifier(from_expression_element):
++                alias_expression = from_expression_element.get_child("alias_expression")
++                alias = None
++                if alias_expression:
++                    identifiers = alias_expression.get_children("identifier")
++                    if identifiers:
++                        alias = identifiers[-1].raw
+                 cte_dict = {c.alias: c for c in holder.cte}
+                 if cte := cte_dict.get(table_identifier.raw):
+                     table = SqlFluffSubQuery.of(cte.query, table_identifier.raw)
+                 else:
+-                    table = self.find_table(table_identifier)
++                    table = SqlFluffTable.of(table_identifier, alias)
+         return table

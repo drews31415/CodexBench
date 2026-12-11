@@ -1,0 +1,32 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -61,8 +61,26 @@
+                 # note regular subquery within SELECT statement is handled by SelectExtractor, this is only to handle
+                 # top-level subquery in DML like: 1) create table foo as (subquery); 2) insert into foo (subquery)
+                 # subquery here isn't added as read source, and it inherits DML-level write_columns if parsed
+-                if subquery_segment := segment.get_child(
+-                    "select_statement", "set_expression"
++                subquery_segment = segment
++                # A DML query may be wrapped in more than one pair of
++                # parentheses, e.g. INSERT ... ((SELECT ... UNION SELECT ...)).
++                # Walk through those wrappers before looking for the query;
++                # get_child only examines the immediate children.
++                while subquery_segment.type == "bracketed":
++                    query = subquery_segment.get_child(
++                        "select_statement", "set_expression"
++                    )
++                    if query:
++                        subquery_segment = query
++                        break
++                    nested_bracketed = subquery_segment.get_child("bracketed")
++                    if nested_bracketed is None:
++                        subquery_segment = None
++                        break
++                    subquery_segment = nested_bracketed
++                if subquery_segment is not None and subquery_segment.type in (
++                    "select_statement",
++                    "set_expression",
+                 ):
+                     holder |= self.delegate_to_select(subquery_segment, holder)
+ 

@@ -1,0 +1,38 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -26,10 +26,20 @@
+                     raise SQLLineageException
+                 tgt_tbl = next(iter(holder.write))
+                 lateral_column_aliases: Dict[str, List[Column]] = {}
++                metadata_provider = getattr(self, "metadata_provider", None)
++                metadata_target_columns = []
++                if not holder.write_columns and metadata_provider and isinstance(
++                    tgt_tbl, Table
++                ):
++                    metadata_target_columns = metadata_provider.get_table_columns(
++                        tgt_tbl
++                    )
+                 for idx, tgt_col_from_query in enumerate(col_grp):
+                     tgt_col_from_query.parent = tgt_tbl
+                     tgt_col_resolved = tgt_col_from_query
+                     src_cols_resolved = []
++                    if idx < len(metadata_target_columns):
++                        tgt_col_resolved = metadata_target_columns[idx]
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+                     ):
+diff --git a/tests/sql/column/test_aah_public_repro.py b/tests/sql/column/test_aah_public_repro.py
+--- a/tests/sql/column/test_aah_public_repro.py
++++ b/tests/sql/column/test_aah_public_repro.py
+@@ -22,7 +22,9 @@
+ 
+ def test_insert_without_column_list_uses_metadata_target_columns():
+     # Issue: 'sql: "insert into target select user_id, user_name from source"'
+-    implicit = _column_lineage("insert into db.target select user_id, user_name from db.source")
++    implicit = _column_lineage(
++        "insert into db.target select user_id, user_name from db.source"
++    )
+     # Issue: 'equal "insert into target(id, name) select user_id, user_name from source"'
+     explicit = _column_lineage(
+         "insert into db.target(id, name) select user_id, user_name from db.source"

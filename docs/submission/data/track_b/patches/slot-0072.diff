@@ -1,0 +1,27 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -368,6 +368,23 @@
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern="*" in pattern)
+ 
++        if own_ref is not None:
++            # Recipe defaults are represented by downstream options. Reapply
++            # values from broad profile patterns before package-specific
++            # patterns, which keep their higher priority.
++            generic_profile = _PackageOptions()
++            for pattern, options in profile_options._deps_package_options.items():
++                if pattern.split("/", 1)[0] == "*" and ref_matches(
++                        own_ref, pattern, is_consumer=is_consumer):
++                    generic_profile.update_options(options)
++            # downstream values have already been combined with the current
++            # recipe's dependency defaults by the graph builder.
++            self._package_options.update_options(generic_profile, is_pattern=True)
++            for pattern, options in profile_options._deps_package_options.items():
++                if pattern.split("/", 1)[0] != "*" and ref_matches(
++                        own_ref, pattern, is_consumer=is_consumer):
++                    self._package_options.update_options(options, is_pattern="*" in pattern)
++
+         self._package_options.freeze()
+ 
+     def get_upstream_options(self, down_options, own_ref, is_consumer):

@@ -1,0 +1,81 @@
+diff --git a/doc/source/docs/reference/geodataframe.rst b/doc/source/docs/reference/geodataframe.rst
+--- a/doc/source/docs/reference/geodataframe.rst
++++ b/doc/source/docs/reference/geodataframe.rst
+@@ -24,6 +24,7 @@
+    GeoDataFrame.from_postgis
+    GeoDataFrame.to_file
+    GeoDataFrame.to_json
++   GeoDataFrame.to_geo_dict
+    GeoDataFrame.to_parquet
+    GeoDataFrame.to_feather
+    GeoDataFrame.to_postgis
+diff --git a/geopandas/geodataframe.py b/geopandas/geodataframe.py
+--- a/geopandas/geodataframe.py
++++ b/geopandas/geodataframe.py
+@@ -825,7 +825,7 @@
+         else:
+             df = self
+ 
+-        geo = df._to_geo(na=na, show_bbox=show_bbox, drop_id=drop_id)
++        geo = df.to_geo_dict(na=na, show_bbox=show_bbox, drop_id=drop_id)
+ 
+         # if the geometry is not in WGS84, include CRS in the JSON
+         if df.crs is not None and not df.crs.equals("epsg:4326"):
+@@ -853,7 +853,7 @@
+         represents the ``GeoDataFrame`` as a GeoJSON-like
+         ``FeatureCollection``.
+ 
+-        This differs from `_to_geo()` only in that it is a property with
++        This differs from :meth:`~GeoDataFrame.to_geo_dict` only in that it is a property with
+         default args instead of a method.
+ 
+         CRS of the dataframe is not passed on to the output, unlike
+@@ -877,7 +877,7 @@
+ ': {'col1': 'name2'}, 'geometry': {'type': 'Point', 'coordinates': (2.0, 1.0)}, 'b\
+ box': (2.0, 1.0, 2.0, 1.0)}], 'bbox': (1.0, 1.0, 2.0, 2.0)}
+         """
+-        return self._to_geo(na="null", show_bbox=True, drop_id=False)
++        return self.to_geo_dict(na="null", show_bbox=True, drop_id=False)
+ 
+     def iterfeatures(self, na="null", show_bbox=False, drop_id=False):
+         """
+@@ -987,18 +987,33 @@
+ 
+                 yield feature
+ 
+-    def _to_geo(self, **kwargs):
+-        """
+-        Returns a python feature collection (i.e. the geointerface)
+-        representation of the GeoDataFrame.
++    def to_geo_dict(self, na="null", show_bbox=False, drop_id=False):
++        """
++        Returns a GeoJSON-like dictionary representation of the GeoDataFrame.
++
++        Parameters
++        ----------
++        na : {'null', 'drop', 'keep'}, default 'null'
++            Indicates how to output missing (NaN) values in the GeoDataFrame.
++        show_bbox : bool, default False
++            Include bbox (bounds) in the output.
++        drop_id : bool, default False
++            Whether to omit the index of the GeoDataFrame as the feature id.
++
++        Returns
++        -------
++        dict
++            A FeatureCollection dictionary.
+ 
+         """
+         geo = {
+             "type": "FeatureCollection",
+-            "features": list(self.iterfeatures(**kwargs)),
++            "features": list(
++                self.iterfeatures(na=na, show_bbox=show_bbox, drop_id=drop_id)
++            ),
+         }
+ 
+-        if kwargs.get("show_bbox", False):
++        if show_bbox:
+             geo["bbox"] = tuple(self.total_bounds)
+ 
+         return geo

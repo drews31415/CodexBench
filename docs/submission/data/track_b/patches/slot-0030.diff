@@ -1,0 +1,135 @@
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -2,6 +2,7 @@
+ import os
+ 
+ from conan.tools.files import chdir
++from conan.tools.files.conandata import update_conandata
+ from conan.errors import ConanException
+ from conans.model.conf import ConfDefinition
+ from conans.util.files import mkdir
+@@ -180,6 +181,36 @@
+                                        "computer".format(commit, remote))
+         return self.get_repo_root(), commit
+ 
++    def export_conandata(self, remote="origin", repository=False):
++        """Capture this repository's coordinates in ``conandata.yml`` during ``export()``.
++
++        The data is stored under the standard ``scm`` key, with ``url`` and ``commit`` fields.
++        """
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        update_conandata(self._conanfile, {"scm": {"url": url, "commit": commit}})
++
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Capture this repository's URL and commit under ``conandata.yml``'s ``scm`` key.
++
++        The fields are stored under the current recipe version, which keeps coordinates for
++        multiple recipe versions independent.
++        """
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        update_conandata(self._conanfile, {"scm": {str(self._conanfile.version):
++                                                   {"url": url, "commit": commit}}})
++
++    def checkout_from_conandata_coordinates(self, remote="origin"):
++        """Checkout the commit recorded by :meth:`coordinates_to_conandata`."""
++        scm = self._conanfile.conan_data.get("scm", {})
++        version_data = scm.get(str(self._conanfile.version))
++        if version_data is not None:
++            scm = version_data
++        url = scm.get("url")
++        commit = scm.get("commit")
++        if not url or not commit:
++            raise ConanException("Missing 'scm' url or commit in conandata.yml")
++        self.fetch_commit(url=url, commit=commit)
++
+     def get_repo_root(self):
+         """
+         Get the current repository top folder with ``git rev-parse --show-toplevel``
+diff --git a/conans/test/functional/tools/scm/test_git.py b/conans/test/functional/tools/scm/test_git.py
+--- a/conans/test/functional/tools/scm/test_git.py
++++ b/conans/test/functional/tools/scm/test_git.py
+@@ -4,7 +4,9 @@
+ import textwrap
+ 
+ import pytest
+-
++import yaml
++
++from conans.model.recipe_ref import RecipeReference
+ from conans.test.assets.cmake import gen_cmakelists
+ from conans.test.assets.sources import gen_function_cpp
+ from conans.test.utils.scm import create_local_git_repo, git_add_changes_commit, git_create_bare_repo
+@@ -155,9 +157,7 @@
+ 
+             def export(self):
+                 git = Git(self, self.recipe_folder)
+-                scm_url, scm_commit = git.get_url_and_commit()
+-                self.output.info("SCM URL: {}".format(scm_url))
+-                self.output.info("SCM COMMIT: {}".format(scm_commit))
++                git.export_conandata()
+         """)
+ 
+     def test_capture_commit_local(self):
+@@ -170,8 +170,10 @@
+         commit = c.init_git_repo()
+         c.run("export .")
+         assert "This revision will not be buildable in other computer" in c.out
+-        assert "pkg/0.1: SCM COMMIT: {}".format(commit) in c.out
+-        assert "pkg/0.1: SCM URL: {}".format(c.current_folder.replace("\\", "/")) in c.out
++        exported_data = os.path.join(c.get_latest_ref_layout(RecipeReference.loads("pkg/0.1")).export(),
++                                     "conandata.yml")
++        data = yaml.safe_load(c.load(exported_data))
++        assert data["scm"] == {"commit": commit, "url": c.current_folder.replace("\\", "/")}
+ 
+         c.save({"conanfile.py": self.conanfile + "\n# something...."})
+         c.run("export .", assert_error=True)
+@@ -188,8 +190,10 @@
+         c.run_command('git clone "{}" myclone'.format(folder))
+         with c.chdir("myclone"):
+             c.run("export .")
+-            assert "pkg/0.1: SCM COMMIT: {}".format(commit) in c.out
+-            assert "pkg/0.1: SCM URL: {}".format(url) in c.out
++            exported_data = os.path.join(c.get_latest_ref_layout(RecipeReference.loads("pkg/0.1")).export(),
++                                         "conandata.yml")
++            data = yaml.safe_load(c.load(exported_data))
++            assert data["scm"] == {"commit": commit, "url": url}
+ 
+     def test_capture_remote_pushed_commit(self):
+         """
+@@ -205,13 +209,17 @@
+ 
+             c.run("export .")
+             assert "This revision will not be buildable in other computer" in c.out
+-            assert "pkg/0.1: SCM COMMIT: {}".format(new_commit) in c.out
+-            # NOTE: commit not pushed yet, so locally is the current folder
+-            assert "pkg/0.1: SCM URL: {}".format(c.current_folder.replace("\\", "/")) in c.out
++            exported_data = os.path.join(c.get_latest_ref_layout(RecipeReference.loads("pkg/0.1")).export(),
++                                         "conandata.yml")
++            data = yaml.safe_load(c.load(exported_data))
++            assert data["scm"] == {"commit": new_commit,
++                                   "url": c.current_folder.replace("\\", "/")}
+             c.run_command("git push")
+             c.run("export .")
+-            assert "pkg/0.1: SCM COMMIT: {}".format(new_commit) in c.out
+-            assert "pkg/0.1: SCM URL: {}".format(url) in c.out
++            exported_data = os.path.join(c.get_latest_ref_layout(RecipeReference.loads("pkg/0.1")).export(),
++                                         "conandata.yml")
++            data = yaml.safe_load(c.load(exported_data))
++            assert data["scm"] == {"commit": new_commit, "url": url}
+ 
+     def test_capture_commit_modified_config(self):
+         """
+@@ -224,8 +232,10 @@
+         with c.chdir(folder):
+             c.run_command("git config --local status.branch true")
+             c.run("export .")
+-            assert "pkg/0.1: SCM COMMIT: {}".format(commit) in c.out
+-            assert "pkg/0.1: SCM URL: {}".format(url) in c.out
++            exported_data = os.path.join(c.get_latest_ref_layout(RecipeReference.loads("pkg/0.1")).export(),
++                                         "conandata.yml")
++            data = yaml.safe_load(c.load(exported_data))
++            assert data["scm"] == {"commit": commit, "url": url}
+ 
+     def test_capture_commit_modified_config_untracked(self):
+         """

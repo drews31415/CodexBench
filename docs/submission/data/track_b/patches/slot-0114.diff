@@ -1,0 +1,129 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -96,6 +96,7 @@
+ 
+ class _PackageOptions:
+     def __init__(self, recipe_options_definition=None):
++        self._important = set()
+         if recipe_options_definition is None:
+             self._constrained = False
+             self._data = {}
+@@ -124,6 +125,7 @@
+         # Necessary for init() extending of options for python_requires_extend
+         for k, v in options._data.items():
+             self._data[k] = v
++        self._important.update(options._important)
+ 
+     def clear(self):
+         # for header_only() clearing
+@@ -204,6 +206,7 @@
+             if is_pattern and k not in self._data:
+                 continue
+             self._set(k, v)
++        self._important.update(other._important)
+ 
+ 
+ class Options:
+@@ -216,6 +219,8 @@
+             # if more than 1 is present, 1 should be "private" requirement and its options
+             # are not public, not overridable
+             self._deps_package_options = {}  # {name("Boost": PackageOptions}
++            self._recipe_important = set()
++            self._is_recipe_defaults = options is not None or options_values is not None
+             if options_values:
+                 for k, v in options_values.items():
+                     if v is None:
+@@ -225,12 +230,20 @@
+                     tokens = k.split(":", 1)
+                     if len(tokens) == 2:
+                         package, option = tokens
++                        important = option.endswith("!")
++                        if important:
++                            option = option[:-1]
+                         if "/" not in package and "*" not in package and "&" not in package:
+                             msg = "The usage of package names `{}` in options is " \
+                                   "deprecated, use a pattern like `{}/*:{}` " \
+                                   "instead".format(k, package, option)
+                             raise ConanException(msg)
+-                        self._deps_package_options.setdefault(package, _PackageOptions())[option] = v
++                        target = self._deps_package_options.setdefault(package, _PackageOptions())
++                        target[option] = v
++                        if important:
++                            target._important.add(option)
++                            if self._is_recipe_defaults:
++                                self._recipe_important.add((package, option))
+                     else:
+                         self._package_options[k] = v
+         except Exception as e:
+@@ -333,6 +346,7 @@
+         # Necessary for init() extending of options for python_requires_extend
+         new_options = Options(options, options_values)
+         self._package_options.update(new_options._package_options)
++        self._recipe_important.update(new_options._recipe_important)
+         for pkg, pkg_option in new_options._deps_package_options.items():
+             self._deps_package_options.setdefault(pkg, _PackageOptions()).update(pkg_option)
+ 
+@@ -342,6 +356,7 @@
+         @type other: Options
+         """
+         self._package_options.update_options(other._package_options)
++        self._recipe_important.update(other._recipe_important)
+         for pkg, pkg_option in other._deps_package_options.items():
+             self._deps_package_options.setdefault(pkg, _PackageOptions()).update_options(pkg_option)
+ 
+@@ -353,6 +368,10 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
++        # Apply consumer defaults first. Values whose recipe key ends in '!'
++        # have intermediate priority: broad profile patterns cannot replace
++        # them, while more specific profile patterns can.
++        important = {}
+         for defined_options in down_options, profile_options:
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+@@ -364,9 +383,24 @@
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+-                for pattern, options in defined_options._deps_package_options.items():
+-                    if ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                matches = [(p, o) for p, o in defined_options._deps_package_options.items()
++                           if ref_matches(own_ref, p, is_consumer=is_consumer)]
++                matches.sort(key=lambda item: ("*" in item[0], item[0]))
++                for pattern, options in matches:
++                    if defined_options is profile_options:
++                        for key, value in options.items():
++                            if key in important and "*" in pattern and key not in options._important:
++                                continue
++                            if "*" in pattern:
++                                if key in self._package_options:
++                                    self._package_options[key] = value
++                            else:
++                                self._package_options[key] = value
++                    else:
+                         self._package_options.update_options(options, is_pattern="*" in pattern)
++                        for recipe_pattern, recipe_key in defined_options._recipe_important:
++                            if ref_matches(own_ref, recipe_pattern, is_consumer=is_consumer):
++                                important[recipe_key] = True
+ 
+         self._package_options.freeze()
+ 
+@@ -380,6 +414,7 @@
+         # We need to store a copy for internal propagation for test_requires and tool_requires
+         private_deps_options = Options()
+         private_deps_options._deps_package_options = self._deps_package_options.copy()
++        private_deps_options._recipe_important = set(self._recipe_important)
+         # self_options are the minimal necessary for a build-order
+         # TODO: check this, isn't this just a copy?
+         self_options = Options()
+@@ -387,6 +422,8 @@
+ 
+         # compute now the necessary to propagate all down - self + self deps
+         upstream_options = Options()
++        upstream_options._recipe_important = set(self._recipe_important)
++        upstream_options._recipe_important.update(down_options._recipe_important)
+         for pattern, options in down_options._deps_package_options.items():
+             if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                 # Remove the exact match-name to this package, don't further propagate up

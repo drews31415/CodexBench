@@ -1,0 +1,123 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -2,6 +2,11 @@
+ from conans.model.recipe_ref import ref_matches
+ 
+ _falsey_options = ["false", "none", "0", "off", ""]
++
++
++def _pattern_specificity(pattern):
++    pattern = pattern.lstrip("!~")
++    return sum(char not in "*@#?" for char in pattern)
+ 
+ 
+ def option_not_exist_msg(option_name, existing_options):
+@@ -353,7 +358,7 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        for defined_options in (down_options, profile_options):
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+                 # Get the non-scoped options, plus the "all-matching=*" pattern
+@@ -364,9 +369,44 @@
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+-                for pattern, options in defined_options._deps_package_options.items():
+-                    if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+-                        self._package_options.update_options(options, is_pattern="*" in pattern)
++                patterns = defined_options._deps_package_options.items()
++                if defined_options is down_options:
++                    # Recipe defaults have medium precedence: they replace a
++                    # broader profile pattern, while a profile pattern at least
++                    # as specific as the recipe's remains authoritative.
++                    for pattern, options in patterns:
++                        if not ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                            continue
++                        profile_matches = [(p, opts) for p, opts in
++                                           profile_options._deps_package_options.items()
++                                           if ref_matches(own_ref, p, is_consumer=is_consumer)]
++                        filtered = _PackageOptions()
++                        for name, option in options._data.items():
++                            recipe_specificity = _pattern_specificity(pattern)
++                            profile_specificity = max(
++                                [_pattern_specificity(p) for p, opts in profile_matches
++                                 if name in opts] or [-1])
++                            if recipe_specificity > profile_specificity:
++                                filtered._data[name] = option
++                        self._package_options.update_options(filtered,
++                                                             is_pattern="*" in pattern)
++                else:
++                    for pattern, options in patterns:
++                        if ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                            self._package_options.update_options(options,
++                                                                 is_pattern="*" in pattern)
++
++        # Honor the existing promoted option syntax.
++        for defined_options in down_options, profile_options:
++            for pattern, options in defined_options._deps_package_options.items():
++                if not ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                    continue
++                promoted = _PackageOptions()
++                for name, option in options._data.items():
++                    if name.endswith("!"):
++                        promoted._data[name[:-1]] = _PackageOption(name[:-1], option.value,
++                                                                   option._possible_values)
++                self._package_options.update_options(promoted, is_pattern="*" in pattern)
+ 
+         self._package_options.freeze()
+ 
+diff --git a/conans/test/integration/options/test_configure_options.py b/conans/test/integration/options/test_configure_options.py
+--- a/conans/test/integration/options/test_configure_options.py
++++ b/conans/test/integration/options/test_configure_options.py
+@@ -7,11 +7,43 @@
+ 
+ 
+ class ConfigureOptionsTest(unittest.TestCase):
+-    """
+-    Test config_options(), configure() and package_id() methods can manage shared, fPIC and
+-    header_only options automatically.
+-    """
++    """Test config_options(), configure() and automatic option management."""
+ 
++    def test_recipe_default_options_profile_precedence(self):
++        client = TestClient()
++        client.save({
++            "conanfile.py": textwrap.dedent("""\
++                from conan import ConanFile
++                class App(ConanFile):
++                    requires = "consumer/0.1"
++                """),
++            "profiles/profile": "[options]\n*:shared=False\n",
++            "consumer.py": textwrap.dedent("""\
++                from conan import ConanFile
++                class Consumer(ConanFile):
++                    name = "consumer"
++                    version = "0.1"
++                    requires = "hwloc/0.1"
++                    default_options = {"hwloc*:shared": True}
++                """),
++            "hwloc.py": textwrap.dedent("""\
++                from conan import ConanFile
++                class Hwloc(ConanFile):
++                    name = "hwloc"
++                    version = "0.1"
++                    options = {"shared": [True, False]}
++                    default_options = {"shared": False}
++                """),
++        })
++        client.run("export consumer.py")
++        client.run("export hwloc.py")
++        client.run("graph info . -pr:h=./profiles/profile")
++        self.assertIn("hwloc/0.1", client.out)
++        self.assertIn("shared: True", client.out)
++
++        client.save({"profiles/profile": "[options]\n*:shared=False\nhwloc*:shared=False\n"})
++        client.run("graph info . -pr:h=./profiles/profile")
++        self.assertIn("shared: False", client.out)
+     @parameterized.expand([
+         ["Linux", False, False, False, [False, False, False]],
+         ["Windows", False, False, False, [False, None, False]],

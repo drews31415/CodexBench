@@ -1,0 +1,127 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -29,6 +29,13 @@
+                 for idx, tgt_col_from_query in enumerate(col_grp):
+                     tgt_col_from_query.parent = tgt_tbl
+                     tgt_col_resolved = tgt_col_from_query
++                    if isinstance(tgt_tbl, Table) and (
++                        metadata_provider := getattr(self, "metadata_provider", None)
++                    ):
++                        target_columns = metadata_provider.get_table_columns(tgt_tbl)
++                        if len(target_columns) == len(col_grp) and not holder.write_columns:
++                            target_columns[idx].parent = tgt_tbl
++                            tgt_col_resolved = target_columns[idx]
+                     src_cols_resolved = []
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -104,6 +104,10 @@
+                 if segment.type in ["table_reference", "object_reference"]:
+                     write_obj = SqlFluffTable.of(segment)
+                     holder.add_write(write_obj)
++                    if statement.type == "insert_statement" and self.metadata_provider:
++                        holder.add_write_column(
++                            *self.metadata_provider.get_table_columns(write_obj)
++                        )
+                 elif segment.type == "literal":
+                     if segment.raw.isnumeric():
+                         # Special Handling for Spark Bucket Table DDL
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -113,6 +113,7 @@
+         holder = StatementLineageHolder()
+         src_flag = tgt_flag = update_flag = insert_flag = False
+         insert_columns = []
++        insert_target = None
+         direct_source: Optional[Union[Table, SubQuery]] = None
+         for token in stmt.tokens:
+             if is_token_negligible(token):
+@@ -132,7 +133,12 @@
+ 
+             if tgt_flag:
+                 if isinstance(token, Identifier):
+-                    holder.add_write(SqlParseTable.of(token))
++                    insert_target = SqlParseTable.of(token)
++                    holder.add_write(insert_target)
++                    if insert_flag:
++                        insert_columns.extend(
++                            metadata_provider.get_table_columns(insert_target)
++                        )
+                 tgt_flag = False
+             elif src_flag:
+                 if isinstance(token, Identifier):
+@@ -216,6 +222,10 @@
+         next_handlers = [
+             handler_cls() for handler_cls in NextTokenBaseHandler.__subclasses__()
+         ]
++        for handler in next_handlers:
++            if handler.__class__.__name__ == "TargetHandler":
++                handler.metadata_provider = metadata_provider
++                target_handler = handler
+ 
+         subqueries = []
+         for sub_token in token.tokens:
+@@ -251,6 +261,14 @@
+             )
+         # replace wildcard with real columns, put here so that wildcard in subqueries are already replaced
+         holder.expand_wildcard(metadata_provider)
++        source_columns = [
++            column
++            for handler in current_handlers
++            if hasattr(handler, "columns")
++            for column in handler.columns
++        ]
++        if target_handler and source_columns:
++            target_handler.map_implicit_columns(holder, source_columns)
+         return holder
+ 
+     @classmethod
+diff --git a/sqllineage/core/parser/sqlparse/handlers/target.py b/sqllineage/core/parser/sqlparse/handlers/target.py
+--- a/sqllineage/core/parser/sqlparse/handlers/target.py
++++ b/sqllineage/core/parser/sqlparse/handlers/target.py
+@@ -21,7 +21,14 @@
+         "DIRECTORY",
+     )
+ 
++    def __init__(self):
++        super().__init__()
++        self.column_list_expected = False
++        self.target_table = None
++
+     def _indicate(self, token: Token) -> bool:
++        if token.normalized in ("INTO", "OVERWRITE", "TABLE", "VIEW"):
++            self.column_list_expected = True
+         if (
+             self.indicator is True
+             and token.is_keyword
+@@ -62,4 +69,25 @@
+                 # Special Handling for Spark Bucket Table DDL
+                 pass
+             else:
+-                holder.add_write(SqlParseTable.of(token))
++                table = SqlParseTable.of(token)
++                holder.add_write(table)
++                if self.column_list_expected:
++                    self.column_list_expected = False
++                    self.target_table = table
++                    metadata_provider = getattr(self, "metadata_provider", None)
++                    if metadata_provider:
++                        holder.add_write_column(
++                            *metadata_provider.get_table_columns(table)
++                        )
++
++    def map_implicit_columns(self, holder, select_columns):
++        if self.target_table is None or holder.write_columns:
++            return
++        metadata_provider = getattr(self, "metadata_provider", None)
++        if metadata_provider:
++            columns = metadata_provider.get_table_columns(self.target_table)
++            if len(columns) == len(select_columns):
++                for source, target in zip(select_columns, columns):
++                    source.parent = self.target_table
++                    target.parent = self.target_table
++                    holder.add_column_lineage(source, target)

@@ -1,0 +1,26 @@
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -180,6 +180,22 @@
+                                        "computer".format(commit, remote))
+         return self.get_repo_root(), commit
+ 
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Capture this recipe's Git coordinates in its versioned ``sources`` data."""
++        from conan.tools.files import update_conandata
++
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        version = str(self._conanfile.version)
++        update_conandata(self._conanfile, {"sources": {version: {"url": url, "commit": commit}}})
++
++    def checkout_from_conandata_coordinates(self):
++        """Checkout the Git commit recorded for this recipe version in ``conandata.yml``."""
++        version = str(self._conanfile.version)
++        sources = self._conanfile.conan_data["sources"]
++        coordinates = sources.get(version, sources)
++        self.clone(coordinates["url"], target=".")
++        self.checkout(coordinates["commit"])
++
+     def get_repo_root(self):
+         """
+         Get the current repository top folder with ``git rev-parse --show-toplevel``

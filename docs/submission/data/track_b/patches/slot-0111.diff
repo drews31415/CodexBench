@@ -1,0 +1,54 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -225,12 +225,16 @@
+                     tokens = k.split(":", 1)
+                     if len(tokens) == 2:
+                         package, option = tokens
++                        priority = option.endswith("!")
++                        if priority:
++                            option = option[:-1]
+                         if "/" not in package and "*" not in package and "&" not in package:
+                             msg = "The usage of package names `{}` in options is " \
+                                   "deprecated, use a pattern like `{}/*:{}` " \
+                                   "instead".format(k, package, option)
+                             raise ConanException(msg)
+-                        self._deps_package_options.setdefault(package, _PackageOptions())[option] = v
++                        key = package + "!" if priority else package
++                        self._deps_package_options.setdefault(key, _PackageOptions())[option] = v
+                     else:
+                         self._package_options[k] = v
+         except Exception as e:
+@@ -353,20 +357,28 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        for pass_index, defined_options in enumerate((profile_options, down_options,
++                                                       profile_options)):
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+                 # Get the non-scoped options, plus the "all-matching=*" pattern
+                 self._package_options.update_options(defined_options._package_options)
+                 for pattern, options in defined_options._deps_package_options.items():
+-                    if ref_matches(None, pattern, is_consumer=is_consumer):
++                    priority = pattern.endswith("!")
++                    if (pass_index == 0 and priority) or (pass_index == 2 and not priority):
++                        continue
++                    if ref_matches(None, pattern.rstrip("!"), is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern=True)
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+                 for pattern, options in defined_options._deps_package_options.items():
+-                    if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+-                        self._package_options.update_options(options, is_pattern="*" in pattern)
++                    priority = pattern.endswith("!")
++                    if (pass_index == 0 and priority) or (pass_index == 2 and not priority):
++                        continue
++                    if ref_matches(own_ref, pattern.rstrip("!"), is_consumer=is_consumer):
++                        self._package_options.update_options(options,
++                                                             is_pattern="*" in pattern)
+ 
+         self._package_options.freeze()
+ 

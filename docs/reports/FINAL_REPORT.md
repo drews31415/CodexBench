@@ -692,11 +692,18 @@ C03-A는 에이전트가 원인을 정확히 설명한 뒤 편집 없이 턴을 
 | 비식별 실행 로그 및 집계 데이터 | `results/`(Git 제외, 로컬 보관). 원시 로그에는 로컬 경로가 들어 있어 공개 전 비식별화가 필요 |
 | 분석 코드 및 제출용 그림 | `analysis/main_analysis.py --amd01 --verify`로 집계를 재현한다. [조건별 성공률](../submission/figures/v2-success-rate.svg) · [토큰](../submission/figures/v2-tokens.svg) · [대비 및 구간](../submission/figures/v2-paired-effects.svg) |
 | 사전 생성 제출 자료 | [오프라인 대시보드](../submission/dashboard.html)와 [제출 증빙](../submission/EVIDENCE_PACK.md). 공개 묶음으로 Main v1·v2 집계를 재계산할 수 있다 |
-| 라이선스, 공개 범위 및 재현 안내 | 라이선스 미정. 공개 범위 검토(OD-16) 미완료 |
+| 트랙 B 공개 자료 | [`docs/submission/data/track_b/`](../submission/data/track_b/manifest.json): 슬롯별 표(`slots.csv`), 에이전트 고정 패치 120개(`patches/<slot>.diff`), 파일 해시. `python -m analysis.track_b_public_export --check`로 재현을 확인한다. 동결 `configs/track_b/aah-track-b-main-v1-freeze.json`, 분석 `analysis/track_b_main_analysis.py` |
+| 라이선스, 공개 범위 및 재현 안내 | 트랙 B 공개 범위는 정했다(DL-045, 아래). AAH 코드 자체의 라이선스는 미정이다 |
 
 원시 private tests, 참조 패치, 비밀키, 개인 식별 정보와 민감한 내부 로그는 승인 및 적절한 평가 격리 없이 공개하지 않는다. 공개 데이터의 라이선스에 따라 배포 가능한 자료만 포함하며, 재현이 제한되는 부분은 보고한다.
 
 Main 제한 자료·이전 문서·Git 이력과 배포 파일, 공개 로그·시연은 OD-16의 큐레이터와 공개 범위 검토를 거친다. 공개 출처에서 변환한 AAH 판정은 공식 점수와 구분한다.
+
+**트랙 B 공개 범위 (2026-12-11, 사용자 결정).**
+- **공개:** 코드, 문서, 결정 기록, 동결 파일, 분석 코드, 슬롯별 집계표, 에이전트의 고정 패치.
+- **출처 라이선스:** 데이터셋 SWE-bench-Live는 MIT다. 대상 저장소는 sqllineage MIT, sphinx BSD-2-Clause, geopandas BSD-3-Clause, conan MIT이고, 패치는 이 저장소들에 대한 변경이다.
+- **비공개:** 큐레이터 키트(숨은 테스트, 정답 패치, 테스트 ID, 보정 기록)는 공개하지 않는다. 원 데이터셋에서 직접 받을 수 있다. 원시 실행 로그(에이전트 대화, 명령 출력), 통신 허용 기록, 인증 파일도 `results/`에만 둔다.
+- **표기:** 모든 트랙 B 수치는 탐색적이며, 운영자 1인 승인과 교차 검토 생략(G4)을 함께 밝힌다. AAH의 숨은 테스트 판정은 SWE-bench-Live 공식 점수가 아니다.
 
 로컬 작업 사본에서 Main v2와 후속 Dev 분석, 독립 검토 자료를 재확인한다. 제출 묶음 검증은 공개 데이터만 사용한다.
 

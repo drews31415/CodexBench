@@ -1,0 +1,97 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -61,9 +61,18 @@
+                 # note regular subquery within SELECT statement is handled by SelectExtractor, this is only to handle
+                 # top-level subquery in DML like: 1) create table foo as (subquery); 2) insert into foo (subquery)
+                 # subquery here isn't added as read source, and it inherits DML-level write_columns if parsed
+-                if subquery_segment := segment.get_child(
++                subquery_segment = segment.get_child(
+                     "select_statement", "set_expression"
+-                ):
++                )
++                # DML queries may be wrapped in multiple levels of brackets.
++                # Find the first query below those brackets (including a set expression).
++                bracketed = segment.get_child("bracketed")
++                while subquery_segment is None and bracketed is not None:
++                    subquery_segment = bracketed.get_child(
++                        "select_statement", "set_expression"
++                    )
++                    bracketed = bracketed.get_child("bracketed")
++                if subquery_segment:
+                     holder |= self.delegate_to_select(subquery_segment, holder)
+ 
+             elif segment.type == "bracketed":
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -256,6 +256,14 @@
+     @classmethod
+     def parse_subquery(cls, token: TokenList) -> List[SubQuery]:
+         result = []
++        # sqlparse groups CREATE VIEW name (columns) AS (query) as one
++        # Identifier; inspect its parenthesized children for the query.
++        if isinstance(token, Identifier):
++            for child in token.tokens:
++                if isinstance(child, Parenthesis):
++                    result.extend(cls.parse_subquery(child))
++            if result:
++                return result
+         if isinstance(token, (Identifier, Function, Where, Values)):
+             # usually SubQuery is an Identifier, but not all Identifiers are SubQuery
+             # Function for CTE without AS keyword
+@@ -273,6 +281,17 @@
+         elif is_subquery(token):
+             # Parenthesis for SubQuery without alias, this is valid syntax for certain SQL dialect
+             result = [SqlParseSubQuery.of(token, None)]
++        elif isinstance(token, Parenthesis):
++            # A top-level query can be wrapped in extra parentheses, which
++            # sqlparse groups as a non-subquery Parenthesis.
++            inner = token
++            while True:
++                idx, candidate = inner.token_next_by(i=Parenthesis)
++                if idx != 1 or not isinstance(candidate, Parenthesis):
++                    break
++                inner = candidate
++            if is_subquery(inner):
++                result = [SqlParseSubQuery.of(inner, None)]
+         return result
+ 
+     @classmethod
+diff --git a/tests/sql/table/test_create.py b/tests/sql/table/test_create.py
+--- a/tests/sql/table/test_create.py
++++ b/tests/sql/table/test_create.py
+@@ -50,3 +50,12 @@
+ def test_create_as_with_parenthesis_around_both():
+     sql = "CREATE TABLE tab1 AS (SELECT * FROM (tab2))"
+     assert_table_lineage_equal(sql, {"tab2"}, {"tab1"}, test_sqlparse=False)
++
++
++def test_create_view_with_parenthesized_select():
++    for parentheses in (2, 3):
++        query = "(" * parentheses + "SELECT col1, col2 FROM tbl" + ")" * parentheses
++        sql = f"CREATE VIEW my_view (random1, random2) AS {query}"
++        assert_table_lineage_equal(
++            sql, {"tbl"}, {"my_view"}, dialect="redshift"
++        )
+diff --git a/tests/sql/table/test_insert.py b/tests/sql/table/test_insert.py
+--- a/tests/sql/table/test_insert.py
++++ b/tests/sql/table/test_insert.py
+@@ -37,6 +37,17 @@
+     )
+ 
+ 
++def test_insert_into_parenthesized_union_query():
++    for parentheses in (2, 3):
++        query = "(" * parentheses + "SELECT * FROM tab2 UNION SELECT * FROM tab3" + ")" * parentheses
++        assert_table_lineage_equal(
++            f"INSERT INTO tab1 (col1, col2) {query}",
++            {"tab2", "tab3"},
++            {"tab1"},
++            dialect="redshift",
++        )
++
++
+ def test_non_reserved_keyword_as_target():
+     assert_table_lineage_equal(
+         "INSERT INTO host SELECT col1, col2 FROM segment",

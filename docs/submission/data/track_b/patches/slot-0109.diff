@@ -1,0 +1,86 @@
+diff --git a/conan/tools/files/conandata.py b/conan/tools/files/conandata.py
+--- a/conan/tools/files/conandata.py
++++ b/conan/tools/files/conandata.py
+@@ -40,7 +40,6 @@
+     new_content = yaml.safe_dump(conandata)
+     save(path, new_content)
+ 
+-
+ def trim_conandata(conanfile):
+     """
+     Tool to modify the ``conandata.yml`` once it is exported, to limit it to the current version
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -178,7 +178,38 @@
+         self._conanfile.output.warning("Current commit {} doesn't exist in remote {}\n"
+                                        "This revision will not be buildable in other "
+                                        "computer".format(commit, remote))
+-        return self.get_repo_root(), commit
++        return url, commit
++
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Capture Git coordinates in ``conandata.yml`` under ``scm``.
++
++        Intended for use from ``export()``. The corresponding source helper is
++        :meth:`checkout_from_conandata_coordinates`.
++        """
++        from conan.tools.files import update_conandata
++
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        data = {"scm": {"url": url, "commit": commit}}
++        if self._conanfile.export_folder is None:
++            self._conanfile.folders.set_base_export(self._conanfile.recipe_folder)
++            try:
++                update_conandata(self._conanfile, data)
++            finally:
++                self._conanfile.folders.set_base_export(None)
++        else:
++            update_conandata(self._conanfile, data)
++        recipe_data = self._conanfile.conan_data
++        if recipe_data is None:
++            recipe_data = {}
++            self._conanfile.conan_data = recipe_data
++        recipe_data.setdefault("scm", {}).update(data["scm"])
++
++    def checkout_from_conandata_coordinates(self, target="."):
++        """Clone and checkout the Git coordinates stored under ``scm``."""
++        data = self._conanfile.conan_data["scm"]
++        self.clone(url=data["url"], target=target)
++        self.checkout(commit=data["commit"])
++        return self.get_repo_root(), data["commit"]
+ 
+     def get_repo_root(self):
+         """
+diff --git a/conans/test/functional/tools/scm/test_git.py b/conans/test/functional/tools/scm/test_git.py
+--- a/conans/test/functional/tools/scm/test_git.py
++++ b/conans/test/functional/tools/scm/test_git.py
+@@ -485,7 +485,7 @@
+         import os
+         from conan import ConanFile
+         from conan.tools.scm import Git
+-        from conan.tools.files import load, update_conandata
++        from conan.tools.files import load
+ 
+         class Pkg(ConanFile):
+             name = "pkg"
+@@ -493,17 +493,14 @@
+ 
+             def export(self):
+                 git = Git(self, self.recipe_folder)
+-                scm_url, scm_commit = git.get_url_and_commit()
+-                update_conandata(self, {"sources": {"commit": scm_commit, "url": scm_url}})
++                git.coordinates_to_conandata()
+ 
+             def layout(self):
+                 self.folders.source = "."
+ 
+             def source(self):
+                 git = Git(self)
+-                sources = self.conan_data["sources"]
+-                git.clone(url=sources["url"], target=".")
+-                git.checkout(commit=sources["commit"])
++                git.checkout_from_conandata_coordinates()
+                 self.output.info("MYCMAKE: {}".format(load(self, "CMakeLists.txt")))
+                 self.output.info("MYFILE: {}".format(load(self, "src/myfile.h")))
+ 

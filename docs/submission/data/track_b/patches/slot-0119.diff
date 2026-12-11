@@ -1,0 +1,92 @@
+diff --git a/conan/api/model.py b/conan/api/model.py
+--- a/conan/api/model.py
++++ b/conan/api/model.py
+@@ -2,7 +2,7 @@
+ import json
+ 
+ from conans.client.graph.graph import RECIPE_EDITABLE, RECIPE_CONSUMER, RECIPE_PLATFORM, \
+-    RECIPE_VIRTUAL, BINARY_SKIP, BINARY_MISSING, BINARY_INVALID
++    RECIPE_VIRTUAL, BINARY_SKIP, BINARY_MISSING, BINARY_INVALID, BINARY_BUILD
+ from conans.errors import ConanException
+ from conans.model.package_ref import PkgReference
+ from conans.model.recipe_ref import RecipeReference
+@@ -99,7 +99,13 @@
+                         remote_list.add_refs([pyref])
+ 
+             recipe = node["recipe"]
+-            if recipe in (RECIPE_EDITABLE, RECIPE_CONSUMER, RECIPE_VIRTUAL, RECIPE_PLATFORM):
++            # ``export-pkg`` serializes the package being exported as the graph root. It
++            # remains a consumer node internally, but after export it has a real reference
++            # and binary and must be included when this graph is used by ``conan list``.
++            is_exported_root = (recipe == RECIPE_CONSUMER and node.get("binary") == BINARY_BUILD
++                                and node.get("package_id"))
++            if recipe in (RECIPE_EDITABLE, RECIPE_VIRTUAL, RECIPE_PLATFORM) or \
++                    (recipe == RECIPE_CONSUMER and not is_exported_root):
+                 continue
+ 
+             ref = node["ref"]
+diff --git a/conan/cli/commands/create.py b/conan/cli/commands/create.py
+--- a/conan/cli/commands/create.py
++++ b/conan/cli/commands/create.py
+@@ -6,13 +6,15 @@
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.export import common_args_export
+ from conan.cli.formatters.graph import format_graph_json
++from conan.cli.formatters.graph.graph import format_created_package_json
+ from conan.cli.printers import print_profiles
+ from conan.cli.printers.graph import print_graph_packages, print_graph_basic
+ from conan.errors import ConanException
+ from conans.util.files import mkdir, load
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                             "json-package": format_created_package_json})
+ def create(conan_api, parser, *args):
+     """
+     Create a package.
+diff --git a/conan/cli/commands/export_pkg.py b/conan/cli/commands/export_pkg.py
+--- a/conan/cli/commands/export_pkg.py
++++ b/conan/cli/commands/export_pkg.py
+@@ -6,11 +6,13 @@
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.create import _get_test_conanfile_path
+ from conan.cli.formatters.graph import format_graph_json
++from conan.cli.formatters.graph.graph import format_created_package_json
+ from conan.cli.printers.graph import print_graph_basic
+ from conans.errors import ConanException
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                             "json-package": format_created_package_json})
+ def export_pkg(conan_api, parser, *args):
+     """
+     Create a package directly from pre-compiled binaries.
+diff --git a/conan/cli/formatters/graph/graph.py b/conan/cli/formatters/graph/graph.py
+--- a/conan/cli/formatters/graph/graph.py
++++ b/conan/cli/formatters/graph/graph.py
+@@ -145,3 +145,23 @@
+     cli_out_write(json_result)
+     if graph.error:
+         raise graph.error
++
++
++def format_created_package_json(result):
++    """Output the exact reference of the package created by create/export-pkg."""
++    graph = result["graph"]
++    nodes = [node for node in graph.nodes if node.binary == BINARY_BUILD and node.package_id]
++    if not nodes:
++        raise ValueError("No package was created")
++    # create may build dependencies too; the package being created is the graph root's direct
++    # requirement (or the root itself for export-pkg).
++    root = graph.root
++    created = root if root.binary == BINARY_BUILD and root.package_id else None
++    if created is None:
++        direct = [node for node in root.neighbors() if node in nodes]
++        if direct:
++            created = direct[0]
++    if created is None:
++        candidates = [n for n in nodes if not any(n in other.neighbors() for other in nodes)]
++        created = candidates[0] if candidates else nodes[0]
++    cli_out_write(json.dumps({"reference": created.pref.repr_notime()}))

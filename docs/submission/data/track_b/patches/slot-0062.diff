@@ -1,0 +1,90 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -32,6 +32,7 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         src_flag = tgt_flag = False
++        has_target_column_list = False
+         for segment in list_child_segments(statement):
+             if segment.type == "with_compound_statement":
+                 holder |= self.delegate_to_cte(segment, holder)
+@@ -42,7 +43,18 @@
+                     if sgmt.type == "with_compound_statement":
+                         holder |= self.delegate_to_cte(segment, holder)
+             elif segment.type in ("select_statement", "set_expression"):
+-                holder |= self.delegate_to_select(segment, holder)
++                select_extractor = SelectExtractor(self.dialect, self.metadata_provider)
++                select_extractor.use_target_metadata = (
++                    statement.type == "insert_statement" and not has_target_column_list
++                )
++                holder |= select_extractor.extract(
++                    segment,
++                    AnalyzerContext(
++                        cte=holder.cte,
++                        write=holder.write,
++                        write_columns=holder.write_columns,
++                    ),
++                )
+             elif segment.type == "values_clause":
+                 for bracketed in segment.get_children("bracketed"):
+                     for expression in bracketed.get_children("expression"):
+@@ -76,6 +88,7 @@
+                     sub_segment.type in ["column_reference", "column_definition"]
+                     for sub_segment in sub_segments
+                 ):
++                    has_target_column_list = True
+                     # target columns only apply to bracketed column_reference and column_definition
+                     columns = []
+                     for sub_segment in sub_segments:
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/select.py b/sqllineage/core/parser/sqlfluff/extractors/select.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/select.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/select.py
+@@ -2,6 +2,8 @@
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+ from sqllineage.core.metadata_provider import MetaDataProvider
++from sqllineage.core.models import Column
++from sqllineage.utils.constant import EdgeTag, EdgeType
+ from sqllineage.core.parser import SourceHandlerMixin
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+ from sqllineage.core.parser.sqlfluff.models import (
+@@ -29,6 +31,7 @@
+         self.columns = []
+         self.tables = []
+         self.union_barriers = []
++        self.use_target_metadata = False
+ 
+     def extract(
+         self,
+@@ -73,6 +76,30 @@
+                         self._handle_select_statement_child_segments(seg, holder)
+ 
+         self.end_of_query_cleanup(holder)
++
++        if self.use_target_metadata and holder._get_target_table():
++            target_table = holder._get_target_table()
++            target_columns = self.metadata_provider.get_table_columns(target_table)
++            target_outputs = []
++            for output in holder.write_columns:
++                sources = holder.get_source_columns(output)
++                if sources:
++                    target_outputs.append((output, sources))
++            for index, ((output, sources), target) in enumerate(
++                zip(target_outputs, target_columns)
++            ):
++                target.parent = target_table
++                for source in list(holder.graph.predecessors(output)):
++                    edge = holder.graph[source][output]
++                    holder.graph.remove_edge(source, output)
++                    holder.graph.add_edge(source, target, **edge)
++                holder.graph.add_edge(
++                    target_table,
++                    target,
++                    type=EdgeType.HAS_COLUMN,
++                    **{EdgeTag.INDEX: index},
++                )
++                holder.graph.remove_node(output)
+ 
+         holder.expand_wildcard(self.metadata_provider)
+ 

@@ -1,0 +1,97 @@
+diff --git a/conan/tools/scm/__init__.py b/conan/tools/scm/__init__.py
+--- a/conan/tools/scm/__init__.py
++++ b/conan/tools/scm/__init__.py
+@@ -1,2 +1,3 @@
+ from conan.tools.scm.git import Git
++from conan.tools.scm.conandata import capture_conandata
+ from conans.model.version import Version
+diff --git a/conan/tools/scm/conandata.py b/conan/tools/scm/conandata.py
+--- /dev/null
++++ b/conan/tools/scm/conandata.py
+@@ -0,0 +1,19 @@
++from conan.tools.files.conandata import update_conandata
++from conan.tools.scm.git import Git
++
++
++def capture_conandata(conanfile, remote="origin", repository=False):
++    """Capture the current Git URL and commit into ``conandata.yml``.
++
++    This helper is intended to be called from ``export()``. It stores the
++    coordinates under the conventional ``scm`` key, preserving other data
++    already present in ``conandata.yml``.
++
++    :param conanfile: The current recipe object. Always use ``self``.
++    :param remote: Git remote name used to resolve the repository URL.
++    :param repository: Capture the repository commit instead of the recipe
++                       folder commit.
++    """
++    git = Git(conanfile, conanfile.recipe_folder)
++    url, commit = git.get_url_and_commit(remote=remote, repository=repository)
++    update_conandata(conanfile, {"scm": {"url": url, "commit": commit}})
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -180,6 +180,29 @@
+                                        "computer".format(commit, remote))
+         return self.get_repo_root(), commit
+ 
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Capture this recipe's Git coordinates in ``conandata.yml``.
++
++        Intended for ``export()``. The coordinates are stored under
++        ``sources`` so they can be consumed by ``checkout_from_conandata_coordinates``.
++        """
++        from conan.tools.files.conandata import update_conandata
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        version = str(self._conanfile.version)
++        update_conandata(self._conanfile, {"sources": {version: {"url": url, "commit": commit}}})
++
++    def checkout_from_conandata_coordinates(self):
++        """Clone and checkout the coordinates captured in ``conandata.yml``."""
++        sources = self._conanfile.conan_data.get("sources", {})
++        if isinstance(sources, dict) and "url" not in sources:
++            sources = sources.get(str(self._conanfile.version), {})
++        url = sources.get("url")
++        commit = sources.get("commit")
++        if not url or not commit:
++            raise ConanException("'sources' in conandata.yml must define 'url' and 'commit'")
++        self.clone(url, target=self.folder)
++        self.checkout(commit)
++
+     def get_repo_root(self):
+         """
+         Get the current repository top folder with ``git rev-parse --show-toplevel``
+diff --git a/conans/test/functional/tools/scm/test_git.py b/conans/test/functional/tools/scm/test_git.py
+--- a/conans/test/functional/tools/scm/test_git.py
++++ b/conans/test/functional/tools/scm/test_git.py
+@@ -160,6 +160,30 @@
+                 self.output.info("SCM COMMIT: {}".format(scm_commit))
+         """)
+ 
++    def test_capture_conandata_helper(self):
++        conanfile = textwrap.dedent("""
++            from conan import ConanFile
++            from conan.tools.scm import capture_conandata
++
++            class Pkg(ConanFile):
++                name = "pkg"
++                version = "0.1"
++
++                def export(self):
++                    capture_conandata(self)
++            """)
++        c = TestClient()
++        c.save({"conanfile.py": conanfile})
++        commit = c.init_git_repo()
++        c.run("export .")
++        from conans.model.recipe_ref import RecipeReference
++        from conans.util.files import load
++        export_folder = c.get_latest_ref_layout(RecipeReference.loads("pkg/0.1")).export()
++        conandata = load(os.path.join(export_folder, "conandata.yml"))
++        assert "scm:" in conandata
++        assert "commit: {}".format(commit) in conandata
++        assert "url: {}".format(c.current_folder.replace("\\", "/")) in conandata
++
+     def test_capture_commit_local(self):
+         """
+         A local repo, without remote, will provide its own URL to the export(),

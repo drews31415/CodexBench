@@ -1,0 +1,51 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -7,6 +7,7 @@
+ 
+ 
+ class SourceHandlerMixin:
++    metadata_provider = None
+     tables: List[Union[Path, SubQuery, Table]]
+     columns: List[Column]
+     union_barriers: List[Tuple[int, int]]
+@@ -25,6 +26,17 @@
+                 if len(holder.write) > 1:
+                     raise SQLLineageException
+                 tgt_tbl = next(iter(holder.write))
++                write_columns = holder.write_columns
++                # INSERT/CTAS statements without an explicit target column list
++                # inherit their target names from the target table metadata.
++                # Keep parsed names when metadata is unavailable or the arity
++                # does not match the query output.
++                if not write_columns and isinstance(tgt_tbl, Table):
++                    metadata_provider = getattr(self, "metadata_provider", None)
++                    if metadata_provider:
++                        target_columns = metadata_provider.get_table_columns(tgt_tbl)
++                        if len(target_columns) == len(col_grp):
++                            write_columns = target_columns
+                 lateral_column_aliases: Dict[str, List[Column]] = {}
+                 for idx, tgt_col_from_query in enumerate(col_grp):
+                     tgt_col_from_query.parent = tgt_tbl
+@@ -33,7 +45,7 @@
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+                     ):
+-                        if len(write_columns := holder.write_columns) == len(col_grp):
++                        if len(write_columns) == len(col_grp):
+                             # example query: create view test (col3) select col1 as col2 from tab
+                             # without write_columns = [col3] information, by default src_col = col1 and tgt_col = col2
+                             # when write_columns exist and length matches, we want tgt_col = col3 instead of col2
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -216,6 +216,9 @@
+         next_handlers = [
+             handler_cls() for handler_cls in NextTokenBaseHandler.__subclasses__()
+         ]
++        for handler in next_handlers:
++            if hasattr(handler, "metadata_provider"):
++                handler.metadata_provider = metadata_provider
+ 
+         subqueries = []
+         for sub_token in token.tokens:

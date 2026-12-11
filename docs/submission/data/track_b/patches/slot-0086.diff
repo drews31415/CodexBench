@@ -1,0 +1,43 @@
+diff --git a/sphinx/search/__init__.py b/sphinx/search/__init__.py
+--- a/sphinx/search/__init__.py
++++ b/sphinx/search/__init__.py
+@@ -392,7 +392,11 @@
+         objnames = self._objnames
+ 
+         alltitles: dict[str, list[tuple[int, str]]] = {}
+-        for docname, titlelist in self._all_titles.items():
++        # Documents are indexed while HTML pages are written, which may happen
++        # in parallel.  Preserve a deterministic order in the search index by
++        # iterating over documents in the same order used for ``docnames``.
++        for docname in docnames:
++            titlelist = self._all_titles.get(docname, ())
+             for title, titleid in titlelist:
+                 alltitles.setdefault(title, []).append((fn2index[docname], titleid))
+ 
+diff --git a/tests/test_search.py b/tests/test_search.py
+--- a/tests/test_search.py
++++ b/tests/test_search.py
+@@ -261,6 +261,23 @@
+                                1: ('dummy2', 'objtype1', 'objtype1')}
+ 
+ 
++def test_freeze_orders_alltitles_by_docname():
++    env = DummyEnvironment('1.0', {})
++    doc = utils.new_document(b'test data', settings)
++    doc['file'] = 'dummy'
++    parser.parse(FILE_CONTENTS, doc)
++
++    index = IndexBuilder(env, 'en', {}, None)
++    # Simulate parallel page writes completing in a different order from the
++    # sorted document order used by the search index.
++    index.feed('doc2', 'doc2', 'title2', doc)
++    index.feed('doc1', 'doc1', 'title1', doc)
++
++    assert index.freeze()['alltitles'] == {
++        'section_title': [(0, 'section-title'), (1, 'section-title')],
++    }
++
++
+ def test_IndexBuilder_lookup():
+     env = DummyEnvironment('1.0', {})
+ 

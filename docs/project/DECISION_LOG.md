@@ -1483,6 +1483,14 @@
 - **실행기 임시 폴더 정리 수정:** `dev_live.remove_tree`는 읽기 전용 파일을 쓰기 가능으로 바꿔 지우고, 결과를 operator 기록 `temp_cleaned`에 남긴다. 테스트는 `test_track_b_main.py`에 있다. 이 수정으로 계획 해시에 들어가는 코드 해시가 바뀌었다. 그래서 동결 파일 `c7433ee1…`은 이제 커밋 `749f26b`의 코드에만 맞는다. Main 실행과 분석은 그 코드로 끝났으므로 결과에는 영향이 없다. 같은 동결로 다시 실행하려면 `749f26b`를 체크아웃해야 한다.
 - **그래프 전략 사용 집계:** D는 복구 12회 중 RELOCALIZE 2회, E는 16회 중 RELOCALIZE 3회·REVIEW_REGRESSION 2회를 썼고, 나머지는 GENERIC_RETRY였다. B·C는 18·17회 모두 GENERIC_RETRY였다.
 - **보고 반영:** `RESULTS_ANALYSIS.md` §2.6, `FINAL_REPORT.md` 초록·§8.8·§10, `README.md` 연구 진행 상태에 트랙 B 결과를 넣었다. G4 교차 검토와 G5 공개 범위 검토는 여전히 미완료다.
+- **G4 교차 검토 생략 (2026-12-11, 사용자 결정):** 운영자 외 검토자가 참여할 수 없다. 그래서 트랙 B 결과는 교차 검토 없이 운영자 1인 승인으로 보고하며, 이를 한계로 밝힌다. 결과 해석은 탐색적 범위를 넘지 않는다.
+- **G5 트랙 B 공개 범위 (2026-12-11, 사용자 결정, OD-16 중 트랙 B 부분):**
+  - **공개:** 코드, 문서, 결정 기록, 동결 파일, 분석 코드, 슬롯별 집계표, 에이전트 고정 패치.
+  - **비공개:** 큐레이터 키트, 원시 실행 로그, 통신 허용 기록, 인증 파일.
+  - **공개 묶음:** `analysis/track_b_public_export.py` → `docs/submission/data/track_b/`. 파일은 `slots.csv`, 패치 120개, `manifest.json` `46fae2be…`이며 `--check`로 바이트 재현을 확인했다.
+  - **내용 점검:** 개인 정보·인증·큐레이터 경로 문자열 검사에서 걸린 것이 없다.
+  - **출처 라이선스:** 데이터셋 MIT. 대상 저장소는 sqllineage MIT, sphinx BSD-2-Clause, geopandas BSD-3-Clause, conan MIT로, 이미지의 LICENSE 파일에서 확인했다.
+  - **남은 것:** AAH 코드 자체의 라이선스, GitHub 저장소의 공개 여부, push는 사용자가 정한다.
 
 ## 9. 기존 아키텍처 결정 추적 (AD01–AD10)
 
@@ -1748,6 +1756,8 @@ flowchart TD
 | 2026-12-10 | DL-045 | Main 실행 완료 | 트랙 B | 120/120 닫힘, 판정 요청 120, 공개 PASS A15·B21·C22·D24·E22 (/24) | 사용자 | `results/track-b-main/` | 해당 없음 |
 | 2026-12-11 | DL-045 | Main 독립 판정·분석 | 트랙 B | PASS 77/120; 성공 A12·B16·C17·D16·E16; E−A +0.167 [−0.04,0.42], E−B 0, GRAPH_MAIN·CTX_MAIN ≈0 | 큐레이터·개발 세션 | `analysis/track_b_main_analysis.py`, `results/track-b-main/analysis/` | 해당 없음 |
 | 2026-12-11 | DL-045 | Main 이후 정리 | 트랙 B | 임시 폴더 정리 수정(동결은 `749f26b` 코드 기준), 그래프 전략 사용 집계, 보고서·README 반영 | 사용자·개발 세션 | `dev_live.py`, `RESULTS_ANALYSIS.md`, `FINAL_REPORT.md`, `README.md` | 해당 없음 |
+| 2026-12-11 | DL-045 | G4 교차 검토 생략 | 트랙 B | 검토자 없음, 1인 승인·탐색적 해석을 한계로 보고 | 사용자 | 해당 없음 | 승인 |
+| 2026-12-11 | DL-045 | 트랙 B 공개 범위 | 트랙 B | 코드·문서·집계표·패치 공개, 키트·원시 로그 비공개; 공개 묶음 `docs/submission/data/track_b/` | 사용자 | `analysis/track_b_public_export.py` | 승인 |
 
 ### 13.2. 결정과 학습·협업 연결
 

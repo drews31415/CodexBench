@@ -1,0 +1,94 @@
+diff --git a/conan/cli/commands/create.py b/conan/cli/commands/create.py
+--- a/conan/cli/commands/create.py
++++ b/conan/cli/commands/create.py
+@@ -6,13 +6,15 @@
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.export import common_args_export
+ from conan.cli.formatters.graph import format_graph_json
++from conan.cli.formatters.pkglist import format_created_package
+ from conan.cli.printers import print_profiles
+ from conan.cli.printers.graph import print_graph_packages, print_graph_basic
+ from conan.errors import ConanException
+ from conans.util.files import mkdir, load
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                            "pkglist": format_created_package})
+ def create(conan_api, parser, *args):
+     """
+     Create a package.
+@@ -109,7 +111,11 @@
+                  tested_python_requires=tested_python_requires, tested_graph=deps_graph)
+ 
+     conan_api.lockfile.save_lockfile(lockfile, args.lockfile_out, cwd)
+-    return {"graph": deps_graph,
++    created_package = None
++    if not is_python_require:
++        created_node = next(node for node in deps_graph.nodes if node.ref == ref)
++        created_package = created_node.pref
++    return {"graph": deps_graph, "created_package": created_package,
+             "conan_api": conan_api}
+ 
+ 
+diff --git a/conan/cli/commands/export_pkg.py b/conan/cli/commands/export_pkg.py
+--- a/conan/cli/commands/export_pkg.py
++++ b/conan/cli/commands/export_pkg.py
+@@ -6,11 +6,13 @@
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.create import _get_test_conanfile_path
+ from conan.cli.formatters.graph import format_graph_json
++from conan.cli.formatters.pkglist import format_created_package
+ from conan.cli.printers.graph import print_graph_basic
+ from conans.errors import ConanException
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                            "pkglist": format_created_package})
+ def export_pkg(conan_api, parser, *args):
+     """
+     Create a package directly from pre-compiled binaries.
+@@ -87,6 +89,7 @@
+ 
+     ConanOutput().title("Exporting recipe and package to the cache")
+     conan_api.export.export_pkg(deps_graph, source_folder, output_folder)
++    created_package = deps_graph.root.pref
+ 
+     lockfile = conan_api.lockfile.update_lockfile(lockfile, deps_graph, args.lockfile_packages,
+                                                   clean=args.lockfile_clean)
+@@ -98,5 +101,5 @@
+         # TODO: Do something with lockfile, same as create()
+ 
+     conan_api.lockfile.save_lockfile(lockfile, args.lockfile_out, cwd)
+-    return {"graph": deps_graph,
++    return {"graph": deps_graph, "created_package": created_package,
+             "conan_api": conan_api}
+diff --git a/conan/cli/formatters/pkglist.py b/conan/cli/formatters/pkglist.py
+--- /dev/null
++++ b/conan/cli/formatters/pkglist.py
+@@ -0,0 +1,5 @@
++from conan.cli.formatters import cli_out_write
++
++
++def format_created_package(result):
++    cli_out_write(result["created_package"].repr_notime() + "\n")
+diff --git a/conans/test/integration/command/create_test.py b/conans/test/integration/command/create_test.py
+--- a/conans/test/integration/command/create_test.py
++++ b/conans/test/integration/command/create_test.py
+@@ -67,6 +67,15 @@
+     # Create with user but no channel should be valid
+     client.run("create . --name=pkg --version=0.1 --user=lasote")
+     assert "pkg/0.1@lasote:" in client.out
++
++
++def test_create_pkglist_formatter():
++    client = TestClient()
++    client.save({"conanfile.py": GenConanfile()})
++    client.run("create . --name=pkg --version=0.1 -tf= -f=pkglist")
++    package_ref = client.out.strip().splitlines()[-1]
++    assert package_ref.startswith("pkg/0.1#")
++    assert len(package_ref.split(":")[-1].split("#")) == 2
+ 
+ 
+ def test_error_create_name_version():

@@ -1,0 +1,128 @@
+diff --git a/conans/client/conanfile/configure.py b/conans/client/conanfile/configure.py
+--- a/conans/client/conanfile/configure.py
++++ b/conans/client/conanfile/configure.py
+@@ -15,6 +15,9 @@
+ 
+     # Assign only the current package options values, but none of the dependencies
+     is_consumer = conanfile._conan_is_consumer
++    # Profile patterns have a specificity order: broad patterns provide defaults,
++    # recipe default_options can override those defaults, and exact profile
++    # patterns remain authoritative.
+     conanfile.options.apply_downstream(down_options, profile_options, ref, is_consumer)
+ 
+     if hasattr(conanfile, "configure"):
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -104,6 +104,7 @@
+             self._data = {str(option): _PackageOption(str(option), None, possible_values)
+                           for option, possible_values in recipe_options_definition.items()}
+         self._freeze = False
++        self._important = set()
+ 
+     def dumps(self, scope=None):
+         result = []
+@@ -124,6 +125,7 @@
+         # Necessary for init() extending of options for python_requires_extend
+         for k, v in options._data.items():
+             self._data[k] = v
++        self._important.update(options._important)
+ 
+     def clear(self):
+         # for header_only() clearing
+@@ -204,6 +206,8 @@
+             if is_pattern and k not in self._data:
+                 continue
+             self._set(k, v)
++            if k in other._important:
++                self._important.add(k)
+ 
+ 
+ class Options:
+@@ -225,12 +229,18 @@
+                     tokens = k.split(":", 1)
+                     if len(tokens) == 2:
+                         package, option = tokens
++                        important = option.endswith("!")
++                        option = option[:-1] if important else option
+                         if "/" not in package and "*" not in package and "&" not in package:
+                             msg = "The usage of package names `{}` in options is " \
+                                   "deprecated, use a pattern like `{}/*:{}` " \
+                                   "instead".format(k, package, option)
+                             raise ConanException(msg)
+-                        self._deps_package_options.setdefault(package, _PackageOptions())[option] = v
++                        package_options = self._deps_package_options.setdefault(
++                            package, _PackageOptions())
++                        package_options[option] = v
++                        if important:
++                            package_options._important.add(option)
+                     else:
+                         self._package_options[k] = v
+         except Exception as e:
+@@ -368,6 +378,40 @@
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern="*" in pattern)
+ 
++        # Recipe defaults marked with '!' have medium precedence: reapply them
++        # after ordinary profiles, then let more specific profile patterns win.
++        recipe_important = []
++        for pattern, package_options in down_options._deps_package_options.items():
++            if ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                marked = package_options._important
++                if marked:
++                    recipe_important.append((pattern, marked))
++                    values = _PackageOptions()
++                    values._data = {k: v for k, v in package_options._data.items()
++                                    if k in marked}
++                    self._package_options.update_options(values, is_pattern="*" in pattern)
++
++        for profile_pattern, package_options in profile_options._deps_package_options.items():
++            if not ref_matches(own_ref, profile_pattern, is_consumer=is_consumer):
++                continue
++            profile_specificity = len(profile_pattern.replace("*", ""))
++            more_specific = {key for recipe_pattern, marked in recipe_important
++                             if profile_pattern != "*" and profile_specificity >=
++                             len(recipe_pattern.replace("*", "")) for key in marked}
++            if more_specific:
++                values = _PackageOptions()
++                values._data = {k: v for k, v in package_options._data.items()
++                                if k in more_specific}
++                self._package_options.update_options(values, is_pattern="*" in profile_pattern)
++
++        # An explicit trailing '!' on a profile option always has highest priority.
++        for pattern, package_options in profile_options._deps_package_options.items():
++            if not ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                continue
++            important = _PackageOptions()
++            important._data = {k: v for k, v in package_options._data.items()
++                               if k in package_options._important}
++            self._package_options.update_options(important, is_pattern="*" in pattern)
+         self._package_options.freeze()
+ 
+     def get_upstream_options(self, down_options, own_ref, is_consumer):
+diff --git a/conans/test/unittests/model/options_test.py b/conans/test/unittests/model/options_test.py
+--- a/conans/test/unittests/model/options_test.py
++++ b/conans/test/unittests/model/options_test.py
+@@ -153,6 +153,22 @@
+ 
+ 
+ class TestOptionsPropagate:
++    def test_profile_option_precedence(self):
++        options = {"shared": [True, False]}
++        recipe = Options(options)
++        ref = RecipeReference.loads("hwloc/2.0")
++        down_options = Options(options_values={"hwloc*:shared!": True})
++        profile_options = Options(options_values={"*:shared": False})
++
++        recipe.apply_downstream(down_options, profile_options, ref, False)
++        assert recipe.shared
++
++        recipe = Options(options)
++        profile_options = Options(options_values={"*:shared": False,
++                                                 "hwloc*:shared": False})
++        recipe.apply_downstream(down_options, profile_options, ref, False)
++        assert not recipe.shared
++
+     def test_basic(self):
+         options = {"static": [True, False]}
+         values = {"static": True}

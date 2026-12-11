@@ -1,0 +1,18 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -115,6 +115,14 @@
+                 if segment.type in ["table_reference", "object_reference"]:
+                     holder.add_read(SqlFluffTable.of(segment))
+                 src_flag = False
++        # An INSERT without an explicit target column list maps its SELECT
++        # columns to the target table by position. Use the target schema to
++        # name those columns when metadata is available, just as an explicit
++        # ``INSERT INTO target (col, ...)`` would.
++        if statement.type == "insert_statement" and not holder.write_columns:
++            if target := holder._get_target_table():
++                if columns := self.metadata_provider.get_table_columns(target):
++                    holder.add_write_column(*columns)
+         return holder
+ 
+     def delegate_to_cte(

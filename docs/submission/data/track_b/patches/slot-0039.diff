@@ -1,0 +1,16 @@
+diff --git a/conan/api/model.py b/conan/api/model.py
+--- a/conan/api/model.py
++++ b/conan/api/model.py
+@@ -99,7 +99,11 @@
+                         remote_list.add_refs([pyref])
+ 
+             recipe = node["recipe"]
+-            if recipe in (RECIPE_EDITABLE, RECIPE_CONSUMER, RECIPE_VIRTUAL, RECIPE_PLATFORM):
++            # ``export-pkg`` serializes the package being created as a consumer root.
++            # Unlike install's consumer root, it has a concrete reference and package
++            # identity and must be included in graph based package lists.
++            if recipe in (RECIPE_EDITABLE, RECIPE_VIRTUAL, RECIPE_PLATFORM) or \
++                    (recipe == RECIPE_CONSUMER and not node.get("package_id")):
+                 continue
+ 
+             ref = node["ref"]

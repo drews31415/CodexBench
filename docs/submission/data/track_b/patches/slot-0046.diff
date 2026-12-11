@@ -1,0 +1,16 @@
+diff --git a/sphinx/search/__init__.py b/sphinx/search/__init__.py
+--- a/sphinx/search/__init__.py
++++ b/sphinx/search/__init__.py
+@@ -392,7 +392,11 @@
+         objnames = self._objnames
+ 
+         alltitles: dict[str, list[tuple[int, str]]] = {}
+-        for docname, titlelist in self._all_titles.items():
++        # Pages may be indexed concurrently, so _all_titles insertion order
++        # depends on the order in which workers finish.  Use the stable
++        # document index when serializing titles shared by multiple pages.
++        for docname, titlelist in sorted(self._all_titles.items(),
++                                         key=lambda item: fn2index[item[0]]):
+             for title, titleid in titlelist:
+                 alltitles.setdefault(title, []).append((fn2index[docname], titleid))
+ 

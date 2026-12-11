@@ -1,0 +1,69 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -61,9 +61,7 @@
+                 # note regular subquery within SELECT statement is handled by SelectExtractor, this is only to handle
+                 # top-level subquery in DML like: 1) create table foo as (subquery); 2) insert into foo (subquery)
+                 # subquery here isn't added as read source, and it inherits DML-level write_columns if parsed
+-                if subquery_segment := segment.get_child(
+-                    "select_statement", "set_expression"
+-                ):
++                if subquery_segment := self._find_query(segment):
+                     holder |= self.delegate_to_select(subquery_segment, holder)
+ 
+             elif segment.type == "bracketed":
+@@ -116,6 +114,16 @@
+                 src_flag = False
+         return holder
+ 
++    @classmethod
++    def _find_query(cls, segment: BaseSegment) -> BaseSegment:
++        """Find a SELECT or set expression nested in DML parentheses."""
++        if segment.type in ("select_statement", "set_expression"):
++            return segment
++        for child in segment.segments:
++            if query := cls._find_query(child):
++                return query
++        return None
++
+     def delegate_to_cte(
+         self, segment: BaseSegment, holder: SubQueryLineageHolder
+     ) -> SubQueryLineageHolder:
+diff --git a/tests/sql/table/test_aah_public_repro.py b/tests/sql/table/test_aah_public_repro.py
+--- a/tests/sql/table/test_aah_public_repro.py
++++ b/tests/sql/table/test_aah_public_repro.py
+@@ -32,3 +32,34 @@
+     #   Target Tables:
+     #       <default>.tab1
+     assert sorted(str(t) for t in lr.target_tables) == ["<default>.tab1"]
++
++
++@pytest.mark.parametrize(
++    "sql, source, target",
++    [
++        (
++            "INSERT INTO tab1 (col1, col2) ((SELECT * FROM tab2 UNION SELECT * FROM tab3))",
++            {"<default>.tab2", "<default>.tab3"},
++            {"<default>.tab1"},
++        ),
++        (
++            "INSERT INTO tab1 (col1, col2) (((SELECT * FROM tab2 UNION SELECT * FROM tab3)))",
++            {"<default>.tab2", "<default>.tab3"},
++            {"<default>.tab1"},
++        ),
++        (
++            "CREATE VIEW my_view (random1,random2) AS ((SELECT col1,col2 FROM tbl))",
++            {"<default>.tbl"},
++            {"<default>.my_view"},
++        ),
++        (
++            "CREATE VIEW my_view (random1,random2) AS (((SELECT col1,col2 FROM tbl)))",
++            {"<default>.tbl"},
++            {"<default>.my_view"},
++        ),
++    ],
++)
++def test_nested_parenthesized_dml_query(sql, source, target):
++    lr = LineageRunner(sql, dialect="redshift")
++    assert {str(t) for t in lr.source_tables} == source
++    assert {str(t) for t in lr.target_tables} == target

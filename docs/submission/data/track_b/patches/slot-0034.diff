@@ -1,0 +1,155 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -216,6 +216,7 @@
+             # if more than 1 is present, 1 should be "private" requirement and its options
+             # are not public, not overridable
+             self._deps_package_options = {}  # {name("Boost": PackageOptions}
++            self._priority_deps_package_options = {}
+             if options_values:
+                 for k, v in options_values.items():
+                     if v is None:
+@@ -230,7 +231,12 @@
+                                   "deprecated, use a pattern like `{}/*:{}` " \
+                                   "instead".format(k, package, option)
+                             raise ConanException(msg)
++                        important = option.endswith("!")
++                        option = option[:-1] if important else option
+                         self._deps_package_options.setdefault(package, _PackageOptions())[option] = v
++                        if important:
++                            self._priority_deps_package_options.setdefault(
++                                package, _PackageOptions())[option] = v
+                     else:
+                         self._package_options[k] = v
+         except Exception as e:
+@@ -283,12 +289,16 @@
+         for pkg_pattern, pkg_option in sorted(self._deps_package_options.items()):
+             for key, value in pkg_option.items():
+                 result["%s:%s" % (pkg_pattern, key)] = value
++        for pkg_pattern, pkg_option in sorted(self._priority_deps_package_options.items()):
++            for key, value in pkg_option.items():
++                result["%s:%s!" % (pkg_pattern, key)] = value
+         return result
+ 
+     def clear(self):
+         # for header_only() clearing
+         self._package_options.clear()
+         self._deps_package_options.clear()
++        self._priority_deps_package_options.clear()
+ 
+     def __contains__(self, option):
+         return option in self._package_options
+@@ -335,6 +345,8 @@
+         self._package_options.update(new_options._package_options)
+         for pkg, pkg_option in new_options._deps_package_options.items():
+             self._deps_package_options.setdefault(pkg, _PackageOptions()).update(pkg_option)
++        for pkg, pkg_option in new_options._priority_deps_package_options.items():
++            self._priority_deps_package_options.setdefault(pkg, _PackageOptions()).update(pkg_option)
+ 
+     def update_options(self, other):
+         """
+@@ -344,6 +356,8 @@
+         self._package_options.update_options(other._package_options)
+         for pkg, pkg_option in other._deps_package_options.items():
+             self._deps_package_options.setdefault(pkg, _PackageOptions()).update_options(pkg_option)
++        for pkg, pkg_option in other._priority_deps_package_options.items():
++            self._priority_deps_package_options.setdefault(pkg, _PackageOptions()).update_options(pkg_option)
+ 
+     def apply_downstream(self, down_options, profile_options, own_ref, is_consumer):
+         """ compute the current package options, starting from the self defined ones and applying
+@@ -353,7 +367,9 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        for defined_options, apply_priority in ((profile_options, False),
++                                                 (down_options, True),
++                                                 (profile_options, True)):
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+                 # Get the non-scoped options, plus the "all-matching=*" pattern
+@@ -361,11 +377,28 @@
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(None, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern=True)
++                if apply_priority:
++                    priority_options = defined_options._priority_deps_package_options
++                    for pattern, options in priority_options.items():
++                        if ref_matches(None, pattern, is_consumer=is_consumer):
++                            self._package_options.update_options(options, is_pattern=True)
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                        if defined_options is profile_options:
++                            # Broad profile defaults are applied before recipe values;
++                            # name-specific profile selectors are final overrides.
++                            if not apply_priority or "*" not in pattern:
++                                self._package_options.update_options(options, is_pattern="*" in pattern)
++                        else:
++                            self._package_options.update_options(options, is_pattern="*" in pattern)
++                priority = defined_options._priority_deps_package_options
++                for pattern, options in priority.items():
++                    if ref_matches(own_ref, pattern, is_consumer=is_consumer) and \
++                            (defined_options is down_options or
++                             (defined_options is profile_options and apply_priority)):
+                         self._package_options.update_options(options, is_pattern="*" in pattern)
+ 
+         self._package_options.freeze()
+@@ -380,13 +413,25 @@
+         # We need to store a copy for internal propagation for test_requires and tool_requires
+         private_deps_options = Options()
+         private_deps_options._deps_package_options = self._deps_package_options.copy()
++        private_deps_options._priority_deps_package_options = self._priority_deps_package_options.copy()
+         # self_options are the minimal necessary for a build-order
+         # TODO: check this, isn't this just a copy?
+         self_options = Options()
+         self_options._deps_package_options = down_options._deps_package_options.copy()
++        self_options._priority_deps_package_options = down_options._priority_deps_package_options.copy()
+ 
+         # compute now the necessary to propagate all down - self + self deps
+         upstream_options = Options()
++        upstream_options._priority_deps_package_options = {
++            pattern: options.copy_conaninfo_options()
++            for pattern, options in down_options._priority_deps_package_options.items()
++        }
++        for pattern, options in down_options._priority_deps_package_options.items():
++            if ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                pattern_name = pattern.split("/", 1)[0]
++                if "*" in pattern_name and pattern not in self._priority_deps_package_options:
++                    self._priority_deps_package_options.setdefault(pattern, _PackageOptions()) \
++                        .update_options(options)
+         for pattern, options in down_options._deps_package_options.items():
+             if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                 # Remove the exact match-name to this package, don't further propagate up
+@@ -400,4 +445,5 @@
+         # not be able to do ``self.options["mydep"]`` because it will be empty. self.dependencies
+         # is the way to access dependencies (in other methods)
+         self._deps_package_options = {}
++        self._priority_deps_package_options = {}
+         return self_options, upstream_options, private_deps_options
+diff --git a/conans/test/unittests/model/options_test.py b/conans/test/unittests/model/options_test.py
+--- a/conans/test/unittests/model/options_test.py
++++ b/conans/test/unittests/model/options_test.py
+@@ -175,6 +175,20 @@
+         assert self_options.dumps() == "boost/1.0:static=False\nzlib/2.0:other=1"
+         assert up_private.dumps() == ""
+ 
++    def test_medium_precedence_options(self):
++        options = {"myoption": [1, 2, 3]}
++        ref = RecipeReference.loads("liba/0.1")
++        recipe = Options(options_values={"*:myoption!": 2})
++        broad_profile = Options(options_values={"*:myoption": 3})
++        sut = Options(options)
++        sut.apply_downstream(recipe, broad_profile, ref, False)
++        assert sut.myoption == 2
++
++        forced_profile = Options(options_values={"*:myoption!": 3})
++        sut = Options(options)
++        sut.apply_downstream(recipe, forced_profile, ref, False)
++        assert sut.myoption == 3
++
+ 
+ class TestOptionsNone:
+     @pytest.fixture(autouse=True)

@@ -1,0 +1,17 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -353,7 +353,12 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        # Recipe defaults are a middle layer: downstream requirements win,
++        # then this recipe's defaults, then profile values. Apply each source
++        # separately so pattern matching and validation stay unchanged.
++        recipe_options = Options()
++        recipe_options._deps_package_options = self._deps_package_options.copy()
++        for defined_options in down_options, recipe_options, profile_options:
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+                 # Get the non-scoped options, plus the "all-matching=*" pattern

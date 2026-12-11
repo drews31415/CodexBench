@@ -1,0 +1,106 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,12 +3,13 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+ from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
+ from sqllineage.core.parser.sqlfluff.utils import (
+     find_from_expression_element,
+     find_table_identifier,
++    extract_column_qualifier,
+     list_child_segments,
+     list_join_clause,
+ )
+@@ -27,8 +28,10 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         tgt_flag = False
++        target = None
++        set_clause_list = None
+         for segment in list_child_segments(statement):
+-            if segment.type == "from_expression":
++            if segment.type == "from_expression" and target is None:
+                 # UPDATE with JOIN, mysql only syntax
+                 if table := self.find_table_from_from_expression_or_join_clause(
+                     segment, holder
+@@ -45,9 +48,13 @@
+                 continue
+ 
+             if tgt_flag:
+-                if table := self.find_table(segment):
++                if table := self._find_table(segment):
+                     holder.add_write(table)
++                    target = table
+                 tgt_flag = False
++
++            if segment.type == "set_clause_list" and target is not None:
++                set_clause_list = segment
+ 
+             if segment.type == "from_clause":
+                 # UPDATE FROM, ansi syntax
+@@ -57,7 +64,45 @@
+                     ):
+                         holder.add_read(table)
+ 
++        if target is not None:
++            holder.add_write(target)
++
++        if target is not None and set_clause_list is not None:
++            for set_clause in set_clause_list.get_children("set_clause"):
++                columns = set_clause.get_children("column_reference")
++                if len(columns) < 2:
++                    continue
++                target_column = extract_column_qualifier(columns[0])
++                source_column = extract_column_qualifier(columns[1])
++                if target_column and source_column:
++                    src = Column(source_column.column)
++                    source = self._find_source(source_column.qualifier, holder)
++                    if source is None:
++                        source = next(iter(holder.read), None)
++                    if source is not None:
++                        src.parent = source
++                    tgt = Column(target_column.column)
++                    tgt.parent = target
++                    holder.add_column_lineage(src, tgt)
++
+         return holder
++
++    @staticmethod
++    def _find_source(qualifier, holder):
++        if qualifier:
++            for table in holder.read:
++                if (
++                    table.alias == qualifier
++                    or table.raw_name == qualifier
++                    or str(table) == qualifier
++                    or str(table).endswith(f".{qualifier}")
++                    or any(
++                        alias == qualifier
++                        for alias in holder.graph.successors(table)
++                    )
++                ):
++                    return table
++        return None
+ 
+     def find_table_from_from_expression_or_join_clause(
+         self, segment, holder
+@@ -69,5 +114,13 @@
+                 if cte := cte_dict.get(table_identifier.raw):
+                     table = SqlFluffSubQuery.of(cte.query, table_identifier.raw)
+                 else:
+-                    table = self.find_table(table_identifier)
++                    table = self._find_table(table_identifier)
+         return table
++
++    @classmethod
++    def _find_table(cls, segment):
++        if segment.type == "table_reference":
++            return cls.find_table(segment)
++        if segment.type == "object_reference":
++            return cls.find_table(segment)
++        return None

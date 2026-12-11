@@ -1,0 +1,104 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,12 +3,13 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+-from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
++from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery, SqlFluffTable
+ from sqllineage.core.parser.sqlfluff.utils import (
+     find_from_expression_element,
+     find_table_identifier,
++    extract_column_qualifier,
+     list_child_segments,
+     list_join_clause,
+ )
+@@ -26,6 +27,7 @@
+         self, statement: BaseSegment, context: AnalyzerContext
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
++        target_table = None
+         tgt_flag = False
+         for segment in list_child_segments(statement):
+             if segment.type == "from_expression":
+@@ -47,6 +49,7 @@
+             if tgt_flag:
+                 if table := self.find_table(segment):
+                     holder.add_write(table)
++                    target_table = table
+                 tgt_flag = False
+ 
+             if segment.type == "from_clause":
+@@ -56,6 +59,28 @@
+                         from_expression, holder
+                     ):
+                         holder.add_read(table)
++
++        # UPDATE assignments carry direct column lineage independently from the
++        # columns used in the WHERE clause.
++        if target_table and (set_clause_list := statement.get_child("set_clause_list")):
++            source_tables = set(holder.read)
++            aliases = {table.alias: table for table in source_tables if isinstance(table, Table)}
++            aliases.update({table.raw_name: table for table in source_tables if isinstance(table, Table)})
++            for set_clause in set_clause_list.get_children("set_clause"):
++                columns = set_clause.get_children("column_reference")
++                if len(columns) != 2:
++                    continue
++                source_qualifier = extract_column_qualifier(columns[1])
++                target_qualifier = extract_column_qualifier(columns[0])
++                if not source_qualifier or not target_qualifier:
++                    continue
++                source_table = aliases.get(source_qualifier.qualifier)
++                if source_table:
++                    source_column = Column(source_qualifier.column)
++                    source_column.parent = source_table
++                    target_column = Column(target_qualifier.column)
++                    target_column.parent = target_table
++                    holder.add_column_lineage(source_column, target_column)
+ 
+         return holder
+ 
+@@ -69,5 +94,11 @@
+                 if cte := cte_dict.get(table_identifier.raw):
+                     table = SqlFluffSubQuery.of(cte.query, table_identifier.raw)
+                 else:
+-                    table = self.find_table(table_identifier)
++                    alias_expression = from_expression_element.get_child("alias_expression")
++                    alias = None
++                    if alias_expression:
++                        identifiers = list_child_segments(alias_expression)
++                        if identifiers:
++                            alias = identifiers[-1].raw
++                    table = SqlFluffTable.of(table_identifier, alias=alias)
+         return table
+diff --git a/tests/sql/column/test_column_select_column_specified_in_dml.py b/tests/sql/column/test_column_select_column_specified_in_dml.py
+--- a/tests/sql/column/test_column_select_column_specified_in_dml.py
++++ b/tests/sql/column/test_column_select_column_specified_in_dml.py
+@@ -102,6 +102,23 @@
+         test_sqlparse=False,
+     )
+ 
++
++def test_update_from_column_lineage():
++    sql = """UPDATE public.tgt_tbl1
++SET email = s.email
++FROM public.src_tbl1 s
++WHERE s.id = tgt_tbl1.id"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("email", "public.src_tbl1"),
++                ColumnQualifierTuple("email", "public.tgt_tbl1"),
++            )
++        ],
++        test_sqlparse=False,
++    )
++
+     # test with plain query
+     sql = "INSERT INTO tgt_tbl(random1, random2) SELECT col1,col2 FROM src_tbl_new"
+     assert_column_lineage_equal(

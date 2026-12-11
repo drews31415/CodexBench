@@ -1,0 +1,54 @@
+diff --git a/conan/tools/files/conandata.py b/conan/tools/files/conandata.py
+--- a/conan/tools/files/conandata.py
++++ b/conan/tools/files/conandata.py
+@@ -58,6 +58,9 @@
+     version = str(conanfile.version)
+     result = {}
+     for k, v in conandata.items():
++        if k == ".conan":
++            result[k] = v
++            continue
+         if not isinstance(v, dict):
+             result[k] = v
+             continue  # to allow user extra conandata, common to all versions
+diff --git a/conan/tools/scm/git.py b/conan/tools/scm/git.py
+--- a/conan/tools/scm/git.py
++++ b/conan/tools/scm/git.py
+@@ -2,6 +2,7 @@
+ import os
+ 
+ from conan.tools.files import chdir
++from conan.tools.files import update_conandata
+ from conan.errors import ConanException
+ from conans.model.conf import ConfDefinition
+ from conans.util.files import mkdir
+@@ -180,6 +181,29 @@
+                                        "computer".format(commit, remote))
+         return self.get_repo_root(), commit
+ 
++    def coordinates_to_conandata(self, remote="origin", repository=False):
++        """Store the current repository URL and commit in ``conandata.yml``.
++
++        This helper is intended to be called from ``export()``. The coordinates
++        are stored under ``.conan.scm`` so they can later be consumed by
++        :meth:`checkout_from_conandata_coordinates`.
++        """
++        url, commit = self.get_url_and_commit(remote=remote, repository=repository)
++        update_conandata(self._conanfile, {".conan": {"scm": {"url": url, "commit": commit}}})
++
++    def checkout_from_conandata_coordinates(self, subfolder="."):
++        """Check out the URL and commit stored by :meth:`coordinates_to_conandata`.
++
++        The checkout is placed in ``subfolder`` inside ``self.folder``.
++        """
++        conandata = self._conanfile.conan_data
++        try:
++            coordinates = conandata[".conan"]["scm"]
++            url, commit = coordinates["url"], coordinates["commit"]
++        except (KeyError, TypeError):
++            raise ConanException("conandata.yml does not contain '.conan.scm' URL and commit")
++        self.fetch_commit(url, commit)
++
+     def get_repo_root(self):
+         """
+         Get the current repository top folder with ``git rev-parse --show-toplevel``

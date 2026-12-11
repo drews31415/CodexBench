@@ -1,0 +1,16 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -30,6 +30,12 @@
+                     tgt_col_from_query.parent = tgt_tbl
+                     tgt_col_resolved = tgt_col_from_query
+                     src_cols_resolved = []
++                    if not holder.write_columns:
++                        metadata_provider = getattr(self, "metadata_provider", None)
++                        if metadata_provider and isinstance(tgt_tbl, Table):
++                            target_columns = metadata_provider.get_table_columns(tgt_tbl)
++                            if len(target_columns) == len(col_grp):
++                                holder.add_write_column(*target_columns)
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+                     ):

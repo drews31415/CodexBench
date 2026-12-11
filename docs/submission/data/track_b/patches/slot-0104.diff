@@ -1,0 +1,22 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -25,6 +25,9 @@
+                 if len(holder.write) > 1:
+                     raise SQLLineageException
+                 tgt_tbl = next(iter(holder.write))
++                write_columns = holder.write_columns
++                if not write_columns and (metadata_provider := getattr(self, "metadata_provider", None)):
++                    write_columns = metadata_provider.get_table_columns(tgt_tbl)
+                 lateral_column_aliases: Dict[str, List[Column]] = {}
+                 for idx, tgt_col_from_query in enumerate(col_grp):
+                     tgt_col_from_query.parent = tgt_tbl
+@@ -33,7 +36,7 @@
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+                     ):
+-                        if len(write_columns := holder.write_columns) == len(col_grp):
++                        if len(write_columns) == len(col_grp):
+                             # example query: create view test (col3) select col1 as col2 from tab
+                             # without write_columns = [col3] information, by default src_col = col1 and tgt_col = col2
+                             # when write_columns exist and length matches, we want tgt_col = col3 instead of col2

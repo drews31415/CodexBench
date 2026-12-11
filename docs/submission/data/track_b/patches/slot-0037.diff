@@ -1,0 +1,158 @@
+diff --git a/conan/api/model.py b/conan/api/model.py
+--- a/conan/api/model.py
++++ b/conan/api/model.py
+@@ -99,10 +99,12 @@
+                         remote_list.add_refs([pyref])
+ 
+             recipe = node["recipe"]
+-            if recipe in (RECIPE_EDITABLE, RECIPE_CONSUMER, RECIPE_VIRTUAL, RECIPE_PLATFORM):
++            if recipe in (RECIPE_EDITABLE, RECIPE_VIRTUAL, RECIPE_PLATFORM):
+                 continue
+ 
+             ref = node["ref"]
++            if not ref or ref == "conanfile":
++                continue
+             ref = RecipeReference.loads(ref)
+             ref.timestamp = node["rrev_timestamp"]
+             recipe = recipe.lower()
+diff --git a/conan/cli/commands/create.py b/conan/cli/commands/create.py
+--- a/conan/cli/commands/create.py
++++ b/conan/cli/commands/create.py
+@@ -5,14 +5,15 @@
+ from conan.cli.args import add_lockfile_args, add_common_install_arguments
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.export import common_args_export
+-from conan.cli.formatters.graph import format_graph_json
++from conan.cli.formatters.graph import format_graph_json, format_graph_pkglist
+ from conan.cli.printers import print_profiles
+ from conan.cli.printers.graph import print_graph_packages, print_graph_basic
+ from conan.errors import ConanException
+ from conans.util.files import mkdir, load
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                            "pkglist": format_graph_pkglist})
+ def create(conan_api, parser, *args):
+     """
+     Create a package.
+diff --git a/conan/cli/commands/export_pkg.py b/conan/cli/commands/export_pkg.py
+--- a/conan/cli/commands/export_pkg.py
++++ b/conan/cli/commands/export_pkg.py
+@@ -5,12 +5,13 @@
+ from conan.cli.args import add_lockfile_args, add_profiles_args, add_reference_args
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.commands.create import _get_test_conanfile_path
+-from conan.cli.formatters.graph import format_graph_json
++from conan.cli.formatters.graph import format_graph_json, format_graph_pkglist
+ from conan.cli.printers.graph import print_graph_basic
+ from conans.errors import ConanException
+ 
+ 
+-@conan_command(group="Creator", formatters={"json": format_graph_json})
++@conan_command(group="Creator", formatters={"json": format_graph_json,
++                                            "pkglist": format_graph_pkglist})
+ def export_pkg(conan_api, parser, *args):
+     """
+     Create a package directly from pre-compiled binaries.
+diff --git a/conan/cli/formatters/graph/__init__.py b/conan/cli/formatters/graph/__init__.py
+--- a/conan/cli/formatters/graph/__init__.py
++++ b/conan/cli/formatters/graph/__init__.py
+@@ -1,3 +1,4 @@
+ from .graph import format_graph_html
+ from .graph import format_graph_dot
+ from .graph import format_graph_json
++from .graph import format_graph_pkglist
+diff --git a/conan/cli/formatters/graph/graph.py b/conan/cli/formatters/graph/graph.py
+--- a/conan/cli/formatters/graph/graph.py
++++ b/conan/cli/formatters/graph/graph.py
+@@ -7,6 +7,7 @@
+ from conan.cli.formatters.graph.graph_info_text import filter_graph
+ from conan.cli.formatters.graph.info_graph_dot import graph_info_dot
+ from conan.cli.formatters.graph.info_graph_html import graph_info_html
++from conan.api.model import MultiPackagesList, PackagesList
+ from conans.client.graph.graph import BINARY_CACHE, \
+     BINARY_DOWNLOAD, BINARY_BUILD, BINARY_MISSING, BINARY_UPDATE
+ from conans.client.graph.graph_error import GraphConflictError
+@@ -145,3 +146,26 @@
+     cli_out_write(json_result)
+     if graph.error:
+         raise graph.error
++
++
++def format_graph_pkglist(result):
++    """Format the package created by create/export-pkg as an upload package list."""
++    graph = result["graph"]
++    pkglist = MultiPackagesList()
++    cache_list = PackagesList()
++    pkglist.lists["Local Cache"] = cache_list
++
++    # The created package is the direct recipe node. For create it is a neighbor of
++    # the virtual root; export-pkg uses the consumer root itself.
++    root = graph.root
++    candidates = [root] if root.ref is not None else root.neighbors()
++    for node in candidates:
++        if node.ref is None or node.package_id is None or node.prev is None:
++            continue
++        cache_list.add_refs([node.ref])
++        cache_list.add_prefs(node.ref, [node.pref])
++        break
++
++    cli_out_write(json.dumps(pkglist.serialize(), indent=4))
++    if graph.error:
++        raise graph.error
+diff --git a/conans/test/functional/command/test_build.py b/conans/test/functional/command/test_build.py
+--- a/conans/test/functional/command/test_build.py
++++ b/conans/test/functional/command/test_build.py
+@@ -3,7 +3,7 @@
+ import textwrap
+ 
+ from conans.test.assets.genconanfile import GenConanfile
+-from conans.test.utils.tools import TestClient
++from conans.test.utils.tools import TestClient, TestServer
+ 
+ 
+ def test_build_different_folders():
+@@ -66,6 +66,42 @@
+ 
+     assert hellopkg_result["graph"]["nodes"]["1"]["package_folder"] in client.out
+     assert hellotools_result["graph"]["nodes"]["1"]["package_folder"] in client.out
++
++
++def test_create_pkglist_format():
++    server = TestServer()
++    client = TestClient(servers={"test": server}, inputs=["admin", "password"])
++    client.save({"conanfile.py": str(GenConanfile("hello", "1.0"))})
++    client.run("create . --format=pkglist -tf=", redirect_stdout="pkglist.json")
++
++    pkglist = json.loads(client.load("pkglist.json"))
++    package_list = pkglist["Local Cache"]
++    assert len(package_list) == 1
++    ref, recipe = next(iter(package_list.items()))
++    rrev, revision = next(iter(recipe["revisions"].items()))
++    package_id, package = next(iter(revision["packages"].items()))
++    prev = next(iter(package["revisions"]))
++    assert ref.startswith("hello/1.0")
++    assert rrev
++    assert package_id
++    assert prev
++
++    client.run("upload --list=pkglist.json -r=test --confirm")
++    client.run("list hello/1.0:* -r=test -f=json")
++    uploaded = json.loads(client.stdout)
++    assert package_id in uploaded["test"][ref]["revisions"][rrev]["packages"]
++
++
++def test_export_pkg_pkglist_format():
++    client = TestClient()
++    client.save({"conanfile.py": str(GenConanfile("hello", "1.0"))})
++    client.run("export-pkg . --format=pkglist -tf=", redirect_stdout="pkglist.json")
++
++    pkglist = json.loads(client.load("pkglist.json"))
++    recipe = next(iter(pkglist["Local Cache"].values()))
++    revision = next(iter(recipe["revisions"].values()))
++    assert len(revision["packages"]) == 1
++    assert next(iter(revision["packages"].values()))["revisions"]
+ 
+ 
+ def test_build_with_deps_env_info():

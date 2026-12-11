@@ -1,0 +1,127 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -14,7 +14,7 @@
+ 
+ 
+ class _PackageOption:
+-    def __init__(self, name, value, possible_values=None):
++    def __init__(self, name, value, possible_values=None, important=False):
+         self._name = name
+         self._value = value  # Value None = not defined
+         # possible_values only possible origin is recipes
+@@ -23,6 +23,7 @@
+         else:
+             # This can contain "ANY"
+             self._possible_values = [str(v) if v is not None else None for v in possible_values]
++        self.important = important
+ 
+     def dumps(self, scope=None):
+         if self._value is None:
+@@ -195,12 +196,14 @@
+             result.append((field, package_option.value))
+         return result
+ 
+-    def update_options(self, other, is_pattern=False):
++    def update_options(self, other, is_pattern=False, important_only=False):
+         """
+         @param is_pattern: if True, then the value might not exist and won't be updated
+         @type other: _PackageOptions
+         """
+         for k, v in other._data.items():
++            if important_only and not v.important:
++                continue
+             if is_pattern and k not in self._data:
+                 continue
+             self._set(k, v)
+@@ -222,6 +225,9 @@
+                         continue  # defining a None value means same as not giving value
+                     k = str(k).strip()
+                     v = str(v).strip()
++                    important = k.endswith("!")
++                    if important:
++                        k = k[:-1]
+                     tokens = k.split(":", 1)
+                     if len(tokens) == 2:
+                         package, option = tokens
+@@ -230,9 +236,12 @@
+                                   "deprecated, use a pattern like `{}/*:{}` " \
+                                   "instead".format(k, package, option)
+                             raise ConanException(msg)
+-                        self._deps_package_options.setdefault(package, _PackageOptions())[option] = v
++                        package_options = self._deps_package_options.setdefault(package, _PackageOptions())
++                        package_options[option] = v
++                        package_options._data[option].important = important
+                     else:
+                         self._package_options[k] = v
++                        self._package_options._data[k].important = important
+         except Exception as e:
+             raise ConanException("Error while initializing options. %s" % str(e))
+ 
+@@ -343,7 +352,11 @@
+         """
+         self._package_options.update_options(other._package_options)
+         for pkg, pkg_option in other._deps_package_options.items():
+-            self._deps_package_options.setdefault(pkg, _PackageOptions()).update_options(pkg_option)
++            target = self._deps_package_options.setdefault(pkg, _PackageOptions())
++            for name, option in pkg_option._data.items():
++                current = target._data.get(name)
++                if current is None or current.value is None or option.important:
++                    target._data[name] = option
+ 
+     def apply_downstream(self, down_options, profile_options, own_ref, is_consumer):
+         """ compute the current package options, starting from the self defined ones and applying
+@@ -353,20 +366,23 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        def apply(defined_options, skip_wildcards=False):
+             if own_ref is None or own_ref.name is None:
+-                # If the current package doesn't have a name defined, is a pure consumer without name
+-                # Get the non-scoped options, plus the "all-matching=*" pattern
+                 self._package_options.update_options(defined_options._package_options)
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(None, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern=True)
+             else:
+-                # If the current package has a name, there should be a match, either exact name
+-                # match, or a fnmatch approximate one
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+-                        self._package_options.update_options(options, is_pattern="*" in pattern)
++                        self._package_options.update_options(options, is_pattern="*" in pattern,
++                                                             important_only=skip_wildcards)
++
++        apply(down_options)
++        apply(profile_options, skip_wildcards=True)
++        apply(self)
++        apply(profile_options, skip_wildcards=True)
++        apply(profile_options)
+ 
+         self._package_options.freeze()
+ 
+@@ -393,7 +409,22 @@
+                 pattern_name = pattern.split("/", 1)[0]
+                 if "*" not in pattern_name:
+                     continue
+-            self._deps_package_options.setdefault(pattern, _PackageOptions()).update_options(options)
++            current = self._deps_package_options.setdefault(pattern, _PackageOptions())
++            for name, option in options._data.items():
++                if name not in current._data or current._data[name].value is None:
++                    current._data[name] = option
++                elif option.important:
++                    current._data[name] = option
++
++        # Important recipe defaults are promoted through intermediate recipes
++        # and take precedence over ordinary downstream settings.
++        for pattern, options in down_options._deps_package_options.items():
++            important = _PackageOptions()
++            for name, option in options._data.items():
++                if option.important:
++                    important._data[name] = option
++            if important._data:
++                self._deps_package_options.setdefault(pattern, _PackageOptions()).update_options(important)
+ 
+         upstream_options._deps_package_options = self._deps_package_options
+         # When the upstream is computed, the current dependencies are invalidated, so users will

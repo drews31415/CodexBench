@@ -1,0 +1,12 @@
+diff --git a/sphinx/search/__init__.py b/sphinx/search/__init__.py
+--- a/sphinx/search/__init__.py
++++ b/sphinx/search/__init__.py
+@@ -395,6 +395,8 @@
+         for docname, titlelist in self._all_titles.items():
+             for title, titleid in titlelist:
+                 alltitles.setdefault(title, []).append((fn2index[docname], titleid))
++        for titlelist in alltitles.values():
++            titlelist.sort()
+ 
+         index_entries: dict[str, list[tuple[int, str]]] = {}
+         for docname, entries in self._index_entries.items():

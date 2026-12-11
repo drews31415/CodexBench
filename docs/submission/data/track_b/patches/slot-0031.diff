@@ -1,0 +1,96 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -104,6 +104,7 @@
+             self._data = {str(option): _PackageOption(str(option), None, possible_values)
+                           for option, possible_values in recipe_options_definition.items()}
+         self._freeze = False
++        self._important = set()
+ 
+     def dumps(self, scope=None):
+         result = []
+@@ -195,7 +196,7 @@
+             result.append((field, package_option.value))
+         return result
+ 
+-    def update_options(self, other, is_pattern=False):
++    def update_options(self, other, is_pattern=False, ignore_important=False):
+         """
+         @param is_pattern: if True, then the value might not exist and won't be updated
+         @type other: _PackageOptions
+@@ -203,6 +204,10 @@
+         for k, v in other._data.items():
+             if is_pattern and k not in self._data:
+                 continue
++            if ignore_important and k in self._important and k not in other._important:
++                continue
++            if k in other._important:
++                self._important.add(k)
+             self._set(k, v)
+ 
+ 
+@@ -225,12 +230,18 @@
+                     tokens = k.split(":", 1)
+                     if len(tokens) == 2:
+                         package, option = tokens
++                        important = option.endswith("!")
++                        if important:
++                            option = option[:-1]
+                         if "/" not in package and "*" not in package and "&" not in package:
+                             msg = "The usage of package names `{}` in options is " \
+                                   "deprecated, use a pattern like `{}/*:{}` " \
+                                   "instead".format(k, package, option)
+                             raise ConanException(msg)
+-                        self._deps_package_options.setdefault(package, _PackageOptions())[option] = v
++                        package_options = self._deps_package_options.setdefault(package, _PackageOptions())
++                        package_options[option] = v
++                        if important:
++                            package_options._important.add(option)
+                     else:
+                         self._package_options[k] = v
+         except Exception as e:
+@@ -360,13 +371,15 @@
+                 self._package_options.update_options(defined_options._package_options)
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(None, pattern, is_consumer=is_consumer):
+-                        self._package_options.update_options(options, is_pattern=True)
++                        self._package_options.update_options(options, is_pattern=True,
++                                                            ignore_important=defined_options is profile_options)
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+-                        self._package_options.update_options(options, is_pattern="*" in pattern)
++                        self._package_options.update_options(options, is_pattern="*" in pattern,
++                                                            ignore_important=defined_options is profile_options)
+ 
+         self._package_options.freeze()
+ 
+diff --git a/conans/test/integration/options/options_test.py b/conans/test/integration/options/options_test.py
+--- a/conans/test/integration/options/options_test.py
++++ b/conans/test/integration/options/options_test.py
+@@ -506,7 +506,6 @@
+         assert "dep3/1.0: SHARED: True!!" in c.out
+         assert "dep4/1.0: SHARED: True!!" in c.out
+ 
+-
+ class TestTransitiveOptionsShared:
+     """
+     https://github.com/conan-io/conan/issues/13854
+diff --git a/conans/test/integration/options/test_aah_public_repro.py b/conans/test/integration/options/test_aah_public_repro.py
+--- a/conans/test/integration/options/test_aah_public_repro.py
++++ b/conans/test/integration/options/test_aah_public_repro.py
+@@ -32,6 +32,11 @@
+     c.run("graph info app -o *:myoption=3")
+     assert "liba/0.1: MYOPTION: 2" in c.out
+ 
++    c.save({"profile": "[options]\n*:myoption=3\n"})
++    c.run("graph info app -pr profile")
++    assert "liba/0.1: MYOPTION: 2" in c.out
++
+     # And the profile can always important-override the option
+-    c.run("graph info app -o *:myoption!=3")
++    c.save({"profile": "[options]\n*:myoption!=3\n"})
++    c.run("graph info app -pr profile")
+     assert "liba/0.1: MYOPTION: 3" in c.out

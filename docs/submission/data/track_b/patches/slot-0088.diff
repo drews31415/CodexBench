@@ -1,0 +1,14 @@
+diff --git a/sphinx/search/__init__.py b/sphinx/search/__init__.py
+--- a/sphinx/search/__init__.py
++++ b/sphinx/search/__init__.py
+@@ -392,7 +392,9 @@
+         objnames = self._objnames
+ 
+         alltitles: dict[str, list[tuple[int, str]]] = {}
+-        for docname, titlelist in self._all_titles.items():
++        # Documents may be fed in parallel by the HTML builder, so preserve a
++        # stable order when grouping titles for serialization.
++        for docname, titlelist in sorted(self._all_titles.items()):
+             for title, titleid in titlelist:
+                 alltitles.setdefault(title, []).append((fn2index[docname], titleid))
+ 

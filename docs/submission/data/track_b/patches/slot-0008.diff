@@ -1,0 +1,14 @@
+diff --git a/sphinx/search/__init__.py b/sphinx/search/__init__.py
+--- a/sphinx/search/__init__.py
++++ b/sphinx/search/__init__.py
+@@ -395,6 +395,10 @@
+         for docname, titlelist in self._all_titles.items():
+             for title, titleid in titlelist:
+                 alltitles.setdefault(title, []).append((fn2index[docname], titleid))
++        # Pages may be indexed in parallel, so the insertion order of titles
++        # here can depend on the order in which pages were fed to the index.
++        # Keep the serialized search index deterministic across build runs.
++        alltitles = {title: sorted(alltitles[title]) for title in sorted(alltitles)}
+ 
+         index_entries: dict[str, list[tuple[int, str]]] = {}
+         for docname, entries in self._index_entries.items():

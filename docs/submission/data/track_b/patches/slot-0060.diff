@@ -1,0 +1,72 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,12 +3,13 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+ from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
+ from sqllineage.core.parser.sqlfluff.utils import (
+     find_from_expression_element,
+     find_table_identifier,
++    extract_column_qualifier,
+     list_child_segments,
+     list_join_clause,
+ )
+@@ -27,6 +28,9 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         tgt_flag = False
++        target_table = None
++        source_tables = {}
++        set_clause_lists = []
+         for segment in list_child_segments(statement):
+             if segment.type == "from_expression":
+                 # UPDATE with JOIN, mysql only syntax
+@@ -47,6 +51,7 @@
+             if tgt_flag:
+                 if table := self.find_table(segment):
+                     holder.add_write(table)
++                    target_table = table
+                 tgt_flag = False
+ 
+             if segment.type == "from_clause":
+@@ -56,6 +61,35 @@
+                         from_expression, holder
+                     ):
+                         holder.add_read(table)
++                        source_tables[str(table.alias)] = table
++                        if isinstance(table, Table):
++                            source_tables[str(table.raw_name)] = table
++                        else:
++                            source_tables[str(table.alias)] = table
++
++            if segment.type == "set_clause_list":
++                set_clause_lists.append(segment)
++
++        # The SET clause precedes FROM in the SQL text, so resolve its source
++        # columns after all FROM tables and aliases have been collected.
++        for set_clause_list in set_clause_lists:
++            for set_clause in set_clause_list.get_children("set_clause"):
++                columns = set_clause.get_children("column_reference")
++                if len(columns) != 2 or target_table is None:
++                    continue
++                source = extract_column_qualifier(columns[1])
++                target = extract_column_qualifier(columns[0])
++                if source is None or target is None:
++                    continue
++                source_table = source_tables.get(str(source.qualifier))
++                if source_table is None and len(source_tables) == 1:
++                    source_table = next(iter(source_tables.values()))
++                if source_table is not None:
++                    source_column = Column(source.column)
++                    source_column.parent = source_table
++                    target_column = Column(target.column)
++                    target_column.parent = target_table
++                    holder.add_column_lineage(source_column, target_column)
+ 
+         return holder
+ 

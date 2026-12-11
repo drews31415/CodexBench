@@ -1,0 +1,82 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,10 +3,12 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+ from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
+ from sqllineage.core.parser.sqlfluff.utils import (
++    extract_identifier,
++    extract_column_qualifier,
+     find_from_expression_element,
+     find_table_identifier,
+     list_child_segments,
+@@ -27,6 +29,7 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         tgt_flag = False
++        target = None
+         for segment in list_child_segments(statement):
+             if segment.type == "from_expression":
+                 # UPDATE with JOIN, mysql only syntax
+@@ -47,6 +50,7 @@
+             if tgt_flag:
+                 if table := self.find_table(segment):
+                     holder.add_write(table)
++                    target = table
+                 tgt_flag = False
+ 
+             if segment.type == "from_clause":
+@@ -57,6 +61,34 @@
+                     ):
+                         holder.add_read(table)
+ 
++        if target is not None:
++            if set_clause_list := statement.get_child("set_clause_list"):
++                for set_clause in set_clause_list.get_children("set_clause"):
++                    columns = set_clause.get_children("column_reference")
++                    if len(columns) < 2:
++                        continue
++                    source_qualifier = extract_column_qualifier(columns[-1])
++                    target_qualifier = extract_column_qualifier(columns[0])
++                    if source_qualifier is None or target_qualifier is None:
++                        continue
++
++                    source = next(
++                        (
++                            table
++                            for table in holder.read
++                            if source_qualifier.qualifier is None
++                            or source_qualifier.qualifier.lower()
++                            in {table.raw_name.lower(), table.alias.lower() if table.alias else ""}
++                        ),
++                        None,
++                    )
++                    if source is not None:
++                        source_column = Column(source_qualifier.column)
++                        source_column.parent = source
++                        target_column = Column(target_qualifier.column)
++                        target_column.parent = target
++                        holder.add_column_lineage(source_column, target_column)
++
+         return holder
+ 
+     def find_table_from_from_expression_or_join_clause(
+@@ -66,8 +98,12 @@
+         if from_expression_element := find_from_expression_element(segment):
+             if table_identifier := find_table_identifier(from_expression_element):
+                 cte_dict = {c.alias: c for c in holder.cte}
++                alias_segment = from_expression_element.get_child("alias_expression")
++                alias = extract_identifier(alias_segment) if alias_segment else None
+                 if cte := cte_dict.get(table_identifier.raw):
+-                    table = SqlFluffSubQuery.of(cte.query, table_identifier.raw)
++                    table = SqlFluffSubQuery.of(cte.query, alias or table_identifier.raw)
+                 else:
+                     table = self.find_table(table_identifier)
++                    if table is not None and alias:
++                        table.alias = alias
+         return table

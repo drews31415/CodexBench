@@ -48,3 +48,10 @@ def test_remove_tree_deletes_read_only_files(tmp_path):
     blob.write_bytes(b"x")
     os.chmod(blob, stat.S_IREAD)
     assert main.dev_live.remove_tree(work) is True and not work.exists()
+
+
+def test_public_export_holds_only_slot_fields():
+    """The public table carries outcomes and costs, never test names or curator material."""
+    from analysis import track_b_public_export as export
+    assert not any(word in field for field in export.FIELDS for word in ("test", "gold", "calibration", "f2p"))
+    assert export.OUT.relative_to(main.ROOT).as_posix() == "docs/submission/data/track_b"

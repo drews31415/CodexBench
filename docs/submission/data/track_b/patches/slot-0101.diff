@@ -1,0 +1,58 @@
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -29,11 +29,21 @@
+                 for idx, tgt_col_from_query in enumerate(col_grp):
+                     tgt_col_from_query.parent = tgt_tbl
+                     tgt_col_resolved = tgt_col_from_query
++                    write_columns = holder.write_columns
++                    if (
++                        not write_columns
++                        and isinstance(tgt_tbl, Table)
++                        and (metadata_provider := getattr(self, "metadata_provider", None))
++                    ):
++                        target_columns = metadata_provider.get_table_columns(tgt_tbl)
++                        if len(target_columns) == len(col_grp):
++                            write_columns = target_columns
++                            holder.add_write_column(*target_columns)
+                     src_cols_resolved = []
+                     for src_col in tgt_col_from_query.to_source_columns(
+                         holder.get_alias_mapping_from_table_group(tbl_grp),
+                     ):
+-                        if len(write_columns := holder.write_columns) == len(col_grp):
++                        if len(write_columns) == len(col_grp):
+                             # example query: create view test (col3) select col1 as col2 from tab
+                             # without write_columns = [col3] information, by default src_col = col1 and tgt_col = col2
+                             # when write_columns exist and length matches, we want tgt_col = col3 instead of col2
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -216,6 +216,9 @@
+         next_handlers = [
+             handler_cls() for handler_cls in NextTokenBaseHandler.__subclasses__()
+         ]
++        for handler in next_handlers:
++            if hasattr(handler, "metadata_provider"):
++                handler.metadata_provider = metadata_provider
+ 
+         subqueries = []
+         for sub_token in token.tokens:
+diff --git a/sqllineage/core/parser/sqlparse/handlers/source.py b/sqllineage/core/parser/sqlparse/handlers/source.py
+--- a/sqllineage/core/parser/sqlparse/handlers/source.py
++++ b/sqllineage/core/parser/sqlparse/handlers/source.py
+@@ -13,6 +13,7 @@
+ from sqlparse.tokens import Literal, Wildcard
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
++from sqllineage.core.metadata_provider import MetaDataProvider
+ from sqllineage.core.models import Path, SubQuery, Table
+ from sqllineage.core.parser import SourceHandlerMixin
+ from sqllineage.core.parser.sqlparse.handlers.base import NextTokenBaseHandler
+@@ -44,6 +45,7 @@
+         self.columns = []
+         self.tables = []
+         self.union_barriers = []
++        self.metadata_provider = None
+         super().__init__()
+ 
+     def _indicate(self, token: Token) -> bool:

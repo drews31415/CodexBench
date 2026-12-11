@@ -1,0 +1,99 @@
+diff --git a/sqllineage/core/holders.py b/sqllineage/core/holders.py
+--- a/sqllineage/core/holders.py
++++ b/sqllineage/core/holders.py
+@@ -186,6 +186,30 @@
+                                     tgt_wildcard,
+                                     src_wildcard,
+                                 )
++
++    def use_metadata_target_columns(self, metadata_provider: MetaDataProvider) -> None:
++        """Rename inferred INSERT targets to the destination schema columns."""
++        target = self._get_target_table()
++        if not isinstance(target, Table):
++            return
++        # An explicit INSERT column list already has HAS_COLUMN edges on the
++        # target before SELECT lineage is parsed. Inferred targets do not.
++        if any(
++            not self.get_source_columns(column)
++            for column in self.write_columns
++        ):
++            return
++        target_columns = metadata_provider.get_table_columns(target)
++        inferred_columns = self.write_columns
++        if not target_columns or len(target_columns) != len(inferred_columns):
++            return
++        for inferred, actual in zip(inferred_columns, target_columns):
++            sources = self.get_source_columns(inferred)
++            for source in sources:
++                self.graph.add_edge(source, actual, type=EdgeType.LINEAGE)
++            if inferred != actual:
++                self.graph.remove_node(inferred)
++            self.graph.add_edge(target, actual, type=EdgeType.HAS_COLUMN)
+ 
+     def get_alias_mapping_from_table_group(
+         self, table_group: List[Union[Path, Table, SubQuery]]
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/select.py b/sqllineage/core/parser/sqlfluff/extractors/select.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/select.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/select.py
+@@ -75,6 +75,7 @@
+         self.end_of_query_cleanup(holder)
+ 
+         holder.expand_wildcard(self.metadata_provider)
++        holder.use_metadata_target_columns(self.metadata_provider)
+ 
+         return holder
+ 
+diff --git a/sqllineage/core/parser/sqlparse/analyzer.py b/sqllineage/core/parser/sqlparse/analyzer.py
+--- a/sqllineage/core/parser/sqlparse/analyzer.py
++++ b/sqllineage/core/parser/sqlparse/analyzer.py
+@@ -65,9 +65,11 @@
+             holder = self._extract_from_dml_merge(stmt, metadata_provider)
+         else:
+             # DML parsing logic also applies to CREATE DDL
+-            holder = StatementLineageHolder.of(
+-                self._extract_from_dml(stmt, AnalyzerContext(), metadata_provider)
++            parsed_holder = self._extract_from_dml(
++                stmt, AnalyzerContext(), metadata_provider
+             )
++            parsed_holder.use_metadata_target_columns(metadata_provider)
++            holder = StatementLineageHolder.of(parsed_holder)
+         return holder
+ 
+     @classmethod
+diff --git a/tests/sql/column/test_aah_public_repro.py b/tests/sql/column/test_aah_public_repro.py
+--- a/tests/sql/column/test_aah_public_repro.py
++++ b/tests/sql/column/test_aah_public_repro.py
+@@ -6,6 +6,7 @@
+ "schema.table"; the SQL is otherwise the issue's SQL.)
+ """
+ from sqllineage.core.metadata.dummy import DummyMetaDataProvider
++from sqllineage import SQLPARSE_DIALECT
+ from sqllineage.runner import LineageRunner
+ 
+ # Issue: "target's column is id, name"
+@@ -15,8 +16,8 @@
+ }
+ 
+ 
+-def _column_lineage(sql):
+-    lr = LineageRunner(sql, metadata_provider=DummyMetaDataProvider(METADATA))
++def _column_lineage(sql, dialect=SQLPARSE_DIALECT):
++    lr = LineageRunner(sql, dialect=dialect, metadata_provider=DummyMetaDataProvider(METADATA))
+     return sorted(tuple(str(col) for col in path) for path in lr.get_column_lineage())
+ 
+ 
+@@ -36,3 +37,14 @@
+     # column lineage of the implicit form must equal the explicit form, instead of
+     # "column lineage 's target column is user_id, user_name from sql parse".
+     assert implicit == explicit
++
++
++def test_insert_without_column_list_uses_metadata_target_columns_sqlparse():
++    implicit = _column_lineage(
++        "insert into db.target select user_id, user_name from db.source",
++        dialect=SQLPARSE_DIALECT,
++    )
++    assert implicit == [
++        ("db.source.user_id", "db.target.id"),
++        ("db.source.user_name", "db.target.name"),
++    ]

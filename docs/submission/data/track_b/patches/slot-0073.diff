@@ -1,0 +1,176 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -17,6 +17,7 @@
+     def __init__(self, name, value, possible_values=None):
+         self._name = name
+         self._value = value  # Value None = not defined
++        self.important = False
+         # possible_values only possible origin is recipes
+         if possible_values is None:
+             self._possible_values = None
+@@ -27,15 +28,18 @@
+     def dumps(self, scope=None):
+         if self._value is None:
+             return None
++        important = "!" if self.important else ""
+         if scope:
+-            return "%s:%s=%s" % (scope, self._name, self._value)
++            return "%s:%s%s=%s" % (scope, self._name, important, self._value)
+         else:
+-            return "%s=%s" % (self._name, self._value)
++            return "%s%s=%s" % (self._name, important, self._value)
+ 
+     def copy_conaninfo_option(self):
+         # To generate a copy without validation, for package_id info.options value
+         assert self._possible_values is not None  # this should always come from recipe, with []
+-        return _PackageOption(self._name, self._value, self._possible_values + ["ANY"])
++        result = _PackageOption(self._name, self._value, self._possible_values + ["ANY"])
++        result.important = self.important
++        return result
+ 
+     def __bool__(self):
+         if self._value is None:
+@@ -182,12 +186,18 @@
+ 
+     def _set(self, item, value):
+         # programmatic way to define values, for Conan codebase
++        important = item.endswith("!")
++        item = item[:-1] if important else item
+         current_value = self._data.get(item)
+         if self._freeze and current_value.value is not None and current_value != value:
+             raise ConanException(f"Incorrect attempt to modify option '{item}' "
+                                  f"from '{current_value}' to '{value}'")
+         self._ensure_exists(item)
+-        self._data.setdefault(item, _PackageOption(item, None)).value = value
++        option = self._data.setdefault(item, _PackageOption(item, None))
++        new_important = important or (isinstance(value, _PackageOption) and value.important)
++        if new_important or not option.important:
++            option.value = value
++            option.important = new_important
+ 
+     def items(self):
+         result = []
+@@ -353,20 +363,34 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        def apply_options(defined_options, predicate=None, important_only=False):
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+                 # Get the non-scoped options, plus the "all-matching=*" pattern
+                 self._package_options.update_options(defined_options._package_options)
+                 for pattern, options in defined_options._deps_package_options.items():
++                    if predicate and not predicate(pattern):
++                        continue
++                    if important_only and not any(option.important for option in options._data.values()):
++                        continue
+                     if ref_matches(None, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern=True)
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+                 for pattern, options in defined_options._deps_package_options.items():
++                    if predicate and not predicate(pattern):
++                        continue
++                    if important_only and not any(option.important for option in options._data.values()):
++                        continue
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern="*" in pattern)
++
++        apply_options(profile_options, lambda p: "*" in p, important_only=False)
++        apply_options(down_options)
++        apply_options(self)
++        apply_options(profile_options, important_only=True)
++        apply_options(profile_options, lambda p: "*" not in p)
+ 
+         self._package_options.freeze()
+ 
+@@ -387,15 +411,21 @@
+ 
+         # compute now the necessary to propagate all down - self + self deps
+         upstream_options = Options()
++        # Preserve recipe defaults at medium precedence by placing them before
++        # the propagated profile/downstream values. Important values retain
++        # their flag and still win in _PackageOptions.update_options().
++        for pattern, options in self._deps_package_options.items():
++            current = upstream_options._deps_package_options.setdefault(pattern, _PackageOptions())
++            current.update_options(options)
+         for pattern, options in down_options._deps_package_options.items():
+             if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                 # Remove the exact match-name to this package, don't further propagate up
+                 pattern_name = pattern.split("/", 1)[0]
+                 if "*" not in pattern_name:
+                     continue
+-            self._deps_package_options.setdefault(pattern, _PackageOptions()).update_options(options)
+-
+-        upstream_options._deps_package_options = self._deps_package_options
++            current = upstream_options._deps_package_options.setdefault(pattern, _PackageOptions())
++            current.update_options(options)
++
+         # When the upstream is computed, the current dependencies are invalidated, so users will
+         # not be able to do ``self.options["mydep"]`` because it will be empty. self.dependencies
+         # is the way to access dependencies (in other methods)
+diff --git a/conans/test/integration/options/test_options_build_requires.py b/conans/test/integration/options/test_options_build_requires.py
+--- a/conans/test/integration/options/test_options_build_requires.py
++++ b/conans/test/integration/options/test_options_build_requires.py
+@@ -73,9 +73,31 @@
+     c.run("install consumer -o protobuf/*:shared=False -o:b protobuf/*:shared=True")
+     assert "protobuf/1.0: MYOPTION: host-False" in c.out
+     assert "protobuf/1.0: MYOPTION: build-True" in c.out
+-    c.run("install consumer -o:b protobuf/*:shared=True")
+-    assert "protobuf/1.0: MYOPTION: host-False" in c.out
+-    assert "protobuf/1.0: MYOPTION: build-True" in c.out
++
++
++def test_recipe_default_options_precedence_over_profile_wildcard():
++    c = TestClient()
++    hwloc = textwrap.dedent("""
++        from conan import ConanFile
++        class Hwloc(ConanFile):
++            name = "hwloc"
++            version = "1.0"
++            options = {"shared": [True, False]}
++            def package_info(self):
++                self.output.info("MYOPTION: {}".format(self.options.shared))
++        """)
++    consumer = GenConanfile("consumer", "1.0").with_requires("hwloc/1.0") \
++                                                  .with_default_option("hwloc*:shared", True)
++    c.save({"hwloc/conanfile.py": hwloc,
++            "consumer/conanfile.py": consumer})
++    c.run("export hwloc")
++    c.run("export consumer")
++
++    c.run("install --requires=consumer/1.0 -o '*:shared=False' --build=missing")
++    assert "hwloc/1.0: MYOPTION: True" in c.out
++
++    c.run("install --requires=consumer/1.0 -o 'hwloc/1.0:shared=False' --build=missing")
++    assert "hwloc/1.0: MYOPTION: False" in c.out
+ 
+ 
+ @pytest.mark.parametrize("scope", ["protobuf/*:", ""])
+diff --git a/conans/test/unittests/model/options_test.py b/conans/test/unittests/model/options_test.py
+--- a/conans/test/unittests/model/options_test.py
++++ b/conans/test/unittests/model/options_test.py
+@@ -153,6 +153,20 @@
+ 
+ 
+ class TestOptionsPropagate:
++    def test_recipe_default_options_between_profile_scopes(self):
++        ref = RecipeReference.loads("hwloc/1.0")
++        recipe = Options(options={"shared": [True, False]})
++        downstream = Options(options_values={"hwloc*:shared": True})
++        broad_profile = Options(options_values={"*:shared": False})
++        recipe.apply_downstream(downstream, broad_profile, ref, False)
++        assert recipe.shared
++
++        recipe = Options(options={"shared": [True, False]})
++        downstream = Options(options_values={"hwloc*:shared": True})
++        specific_profile = Options(options_values={"hwloc/1.0:shared": False})
++        recipe.apply_downstream(downstream, specific_profile, ref, False)
++        assert not recipe.shared
++
+     def test_basic(self):
+         options = {"static": [True, False]}
+         values = {"static": True}

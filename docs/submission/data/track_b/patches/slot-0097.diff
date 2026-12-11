@@ -1,0 +1,71 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,10 +3,11 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+ from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
+ from sqllineage.core.parser.sqlfluff.utils import (
++    extract_column_qualifier,
+     find_from_expression_element,
+     find_table_identifier,
+     list_child_segments,
+@@ -27,6 +28,8 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         tgt_flag = False
++        target = None
++        sources = {}
+         for segment in list_child_segments(statement):
+             if segment.type == "from_expression":
+                 # UPDATE with JOIN, mysql only syntax
+@@ -34,6 +37,7 @@
+                     segment, holder
+                 ):
+                     holder.add_write(table)
++                    sources[table.alias] = table
+                 for join_clause in list_join_clause(statement):
+                     if table := self.find_table_from_from_expression_or_join_clause(
+                         join_clause, holder
+@@ -47,6 +51,7 @@
+             if tgt_flag:
+                 if table := self.find_table(segment):
+                     holder.add_write(table)
++                    target = table
+                 tgt_flag = False
+ 
+             if segment.type == "from_clause":
+@@ -55,7 +60,29 @@
+                     if table := self.find_table_from_from_expression_or_join_clause(
+                         from_expression, holder
+                     ):
++                        if element := find_from_expression_element(from_expression):
++                            if alias := element.get_child("alias_expression"):
++                                table.alias = alias.raw.strip()
+                         holder.add_read(table)
++                        sources[table.alias] = table
++
++        set_clause_list = statement.get_child("set_clause_list")
++        if set_clause_list and target is not None:
++            for set_clause in set_clause_list.get_children("set_clause"):
++                refs = set_clause.get_children("column_reference")
++                if len(refs) >= 2:
++                    src_cqt = extract_column_qualifier(refs[-1])
++                    tgt_cqt = extract_column_qualifier(refs[0])
++                    if src_cqt and tgt_cqt:
++                        src_col = Column(src_cqt.column)
++                        src_table = sources.get(src_cqt.qualifier)
++                        if src_table is None and len(sources) == 1:
++                            src_table = next(iter(sources.values()))
++                        if src_table is not None:
++                            src_col.parent = src_table
++                            tgt_col = Column(tgt_cqt.column)
++                            tgt_col.parent = target
++                            holder.add_column_lineage(src_col, tgt_col)
+ 
+         return holder
+ 

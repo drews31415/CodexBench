@@ -1,0 +1,60 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -353,7 +353,15 @@
+         assert isinstance(down_options, Options)
+         assert isinstance(profile_options, Options)
+ 
+-        for defined_options in down_options, profile_options:
++        # Broad profile patterns are the least specific defaults. Recipe defaults
++        # can refine them, while more specific profile patterns remain authoritative.
++        profile_patterns = sorted(profile_options._deps_package_options.items(),
++                                  key=lambda item: (item[0] not in ("*", "*/*"),
++                                                    item[0].count("*"), len(item[0])))
++        for index, (defined_options, patterns) in enumerate(
++                ((profile_options, profile_patterns),
++                 (down_options, down_options._deps_package_options.items()),
++                 (profile_options, profile_patterns))):
+             if own_ref is None or own_ref.name is None:
+                 # If the current package doesn't have a name defined, is a pure consumer without name
+                 # Get the non-scoped options, plus the "all-matching=*" pattern
+@@ -364,7 +372,13 @@
+             else:
+                 # If the current package has a name, there should be a match, either exact name
+                 # match, or a fnmatch approximate one
+-                for pattern, options in defined_options._deps_package_options.items():
++                for pattern, options in patterns:
++                    # On the first profile pass, only broad patterns apply. On the
++                    # final pass, only more specific patterns apply.
++                    if index == 0 and pattern not in ("*", "*/*"):
++                        continue
++                    if index == 2 and pattern in ("*", "*/*"):
++                        continue
+                     if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern="*" in pattern)
+ 
+diff --git a/conans/test/unittests/model/options_test.py b/conans/test/unittests/model/options_test.py
+--- a/conans/test/unittests/model/options_test.py
++++ b/conans/test/unittests/model/options_test.py
+@@ -153,6 +153,21 @@
+ 
+ 
+ class TestOptionsPropagate:
++    def test_recipe_default_options_have_medium_precedence(self):
++        ref = RecipeReference.loads("hwloc/1.0")
++        recipe_options = Options(options_values={"hwloc*:shared": True})
++        profile_options = Options(options_values={"*:shared": False})
++        sut = Options({"shared": [True, False]}, {"shared": False})
++
++        sut.apply_downstream(recipe_options, profile_options, ref, False)
++        assert sut.shared
++
++        profile_options = Options(options_values={"*:shared": False,
++                                                  "hwloc*:shared": False})
++        sut = Options({"shared": [True, False]}, {"shared": False})
++        sut.apply_downstream(recipe_options, profile_options, ref, False)
++        assert not sut.shared
++
+     def test_basic(self):
+         options = {"static": [True, False]}
+         values = {"static": True}

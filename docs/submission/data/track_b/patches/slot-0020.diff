@@ -1,0 +1,80 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/update.py b/sqllineage/core/parser/sqlfluff/extractors/update.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/update.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/update.py
+@@ -3,12 +3,14 @@
+ from sqlfluff.core.parser import BaseSegment
+ 
+ from sqllineage.core.holders import SubQueryLineageHolder
+-from sqllineage.core.models import SubQuery, Table
++from sqllineage.core.models import Column, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.extractors.base import BaseExtractor
+ from sqllineage.core.parser.sqlfluff.models import SqlFluffSubQuery
++from sqllineage.core.parser.sqlfluff.models import SqlFluffTable
+ from sqllineage.core.parser.sqlfluff.utils import (
+     find_from_expression_element,
+     find_table_identifier,
++    extract_column_qualifier,
+     list_child_segments,
+     list_join_clause,
+ )
+@@ -27,7 +29,10 @@
+     ) -> SubQueryLineageHolder:
+         holder = self._init_holder(context)
+         tgt_flag = False
+-        for segment in list_child_segments(statement):
++        target = None
++        source_aliases = {}
++        segments = list_child_segments(statement)
++        for segment in segments:
+             if segment.type == "from_expression":
+                 # UPDATE with JOIN, mysql only syntax
+                 if table := self.find_table_from_from_expression_or_join_clause(
+@@ -45,17 +50,43 @@
+                 continue
+ 
+             if tgt_flag:
+-                if table := self.find_table(segment):
++                if segment.type in ("table_reference", "object_reference"):
++                    table = self.find_table(segment)
++                else:
++                    table = None
++                if table:
+                     holder.add_write(table)
++                    target = table
+                 tgt_flag = False
+ 
+             if segment.type == "from_clause":
+                 # UPDATE FROM, ansi syntax
+                 if from_expression := segment.get_child("from_expression"):
+-                    if table := self.find_table_from_from_expression_or_join_clause(
+-                        from_expression, holder
+-                    ):
+-                        holder.add_read(table)
++                    if from_expression_element := find_from_expression_element(from_expression):
++                        if table_identifier := find_table_identifier(from_expression_element):
++                            alias_expression = from_expression_element.get_child("alias_expression")
++                            alias = alias_expression.raw if alias_expression else None
++                            table = SqlFluffTable.of(table_identifier, alias=alias)
++                            holder.add_read(table)
++                            source_aliases[table.alias] = table
++
++        # Process assignments after table collection so UPDATE FROM aliases are
++        # available even though the SET clause appears before FROM.
++        if target:
++            for set_clause in statement.get_child("set_clause_list").get_children("set_clause"):
++                columns = set_clause.get_children("column_reference")
++                if len(columns) >= 2:
++                    src_cqt = extract_column_qualifier(columns[-1])
++                    tgt_cqt = extract_column_qualifier(columns[0])
++                    if src_cqt and tgt_cqt:
++                        src_col = Column(src_cqt.column)
++                        src_col.parent = source_aliases.get(src_cqt.qualifier) or next(
++                            (t for t in holder.read if src_cqt.qualifier in (t.alias, t.raw_name)), None
++                        )
++                        tgt_col = Column(tgt_cqt.column)
++                        tgt_col.parent = target
++                        if src_col.parent is not None:
++                            holder.add_column_lineage(src_col, tgt_col)
+ 
+         return holder
+ 

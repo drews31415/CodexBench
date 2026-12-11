@@ -1,0 +1,53 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+--- a/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/create_insert.py
+@@ -44,6 +44,29 @@
+                         holder |= self.delegate_to_cte(segment, holder)
+             elif segment.type in ("select_statement", "set_expression"):
+                 holder |= self.delegate_to_select(segment, holder)
++            elif segment.type == "bracketed" and not (
++                segment.get_child("column_reference", "column_definition")
++            ) and segment.get_child("bracketed") is not None:
++                # Redundant top-level brackets occur around DML query bodies,
++                # e.g. INSERT ... ((SELECT ...)) and CREATE VIEW ... AS ((SELECT ...)).
++                # Delegate the query at the innermost bracket level.
++                from sqllineage.core.parser.sqlfluff.utils import extract_innermost_bracketed
++
++                direct_query = segment.get_child(
++                    "select_statement", "set_expression", "with_compound_statement"
++                )
++                innermost = extract_innermost_bracketed(segment)
++                # Direct bracketed queries are handled by the existing branch
++                # below. Only unwrap when an extra wrapper exists.
++                if direct_query is None and innermost is not segment:
++                    query = innermost.get_child(
++                        "select_statement", "set_expression", "with_compound_statement"
++                    )
++                    if query:
++                        if query.type == "with_compound_statement":
++                            holder |= self.delegate_to_cte(query, holder)
++                        else:
++                            holder |= self.delegate_to_select(query, holder)
+             elif segment.type == "values_clause":
+                 for bracketed in segment.get_children("bracketed"):
+                     for expression in bracketed.get_children("expression"):
+diff --git a/tests/sql/table/test_aah_public_repro.py b/tests/sql/table/test_aah_public_repro.py
+--- a/tests/sql/table/test_aah_public_repro.py
++++ b/tests/sql/table/test_aah_public_repro.py
+@@ -32,3 +32,16 @@
+     #   Target Tables:
+     #       <default>.tab1
+     assert sorted(str(t) for t in lr.target_tables) == ["<default>.tab1"]
++
++
++@pytest.mark.parametrize(
++    "sql",
++    [
++        "CREATE VIEW my_view (random1,random2) AS ((SELECT col1,col2 FROM tbl))",
++        "CREATE VIEW my_view (random1,random2) AS (((SELECT col1,col2 FROM tbl)))",
++    ],
++)
++def test_parenthesized_top_level_subquery_in_create_view(sql):
++    lr = LineageRunner(sql, dialect="redshift")
++    assert sorted(str(t) for t in lr.source_tables) == ["<default>.tbl"]
++    assert sorted(str(t) for t in lr.target_tables) == ["<default>.my_view"]

@@ -1,0 +1,72 @@
+diff --git a/conans/model/options.py b/conans/model/options.py
+--- a/conans/model/options.py
++++ b/conans/model/options.py
+@@ -355,18 +355,34 @@
+ 
+         for defined_options in down_options, profile_options:
+             if own_ref is None or own_ref.name is None:
+-                # If the current package doesn't have a name defined, is a pure consumer without name
+-                # Get the non-scoped options, plus the "all-matching=*" pattern
+                 self._package_options.update_options(defined_options._package_options)
+                 for pattern, options in defined_options._deps_package_options.items():
+                     if ref_matches(None, pattern, is_consumer=is_consumer):
+                         self._package_options.update_options(options, is_pattern=True)
+-            else:
+-                # If the current package has a name, there should be a match, either exact name
+-                # match, or a fnmatch approximate one
+-                for pattern, options in defined_options._deps_package_options.items():
+-                    if ref_matches(own_ref, pattern, is_consumer=is_consumer):
+-                        self._package_options.update_options(options, is_pattern="*" in pattern)
++                continue
++
++            for pattern, options in defined_options._deps_package_options.items():
++                if not ref_matches(own_ref, pattern, is_consumer=is_consumer):
++                    continue
++                option_values = _PackageOptions()
++                for name, option in options._data.items():
++                    marked = name.endswith("!")
++                    clean_name = name[:-1] if marked else name
++                    if defined_options is profile_options and not marked:
++                        # A normal profile value doesn't override a recipe value
++                        # explicitly marked as important.
++                        downstream_patterns = [p for p, values in
++                                               down_options._deps_package_options.items()
++                                               if clean_name + "!" in values._data and
++                                               ref_matches(own_ref, p,
++                                                           is_consumer=is_consumer)]
++                        profile_specificity = sum(char not in "*!~" for char in pattern)
++                        if any(profile_specificity <= sum(char not in "*!~" for char in p)
++                               for p in downstream_patterns):
++                            continue
++                    if clean_name in self._package_options._data:
++                        option_values._data[clean_name] = option
++                self._package_options.update_options(option_values, is_pattern="*" in pattern)
+ 
+         self._package_options.freeze()
+ 
+diff --git a/conans/test/integration/options/test_options_build_requires.py b/conans/test/integration/options/test_options_build_requires.py
+--- a/conans/test/integration/options/test_options_build_requires.py
++++ b/conans/test/integration/options/test_options_build_requires.py
+@@ -193,3 +193,22 @@
+     c.run("install consumer")
+     assert f"protobuf/1.0: MYOPTION: host-3" in c.out
+     assert f"protobuf/1.0: MYOPTION: build-2" in c.out
++
++
++def test_recipe_default_options_precedence_over_profile_patterns():
++    c = TestClient()
++    c.save({"hwloc/conanfile.py": textwrap.dedent("""
++        from conan import ConanFile
++        class Hwloc(ConanFile):
++            options = {"shared": [True, False]}
++            default_options = {"shared": False}
++            def package_id(self):
++                self.output.info("SHARED: {}".format(self.info.options.shared))
++        """),
++        "consumer/conanfile.py": GenConanfile().with_requires("hwloc/1.0")
++            .with_default_option("hwloc*:shared!", True)})
++    c.run("create hwloc --name=hwloc --version=1.0")
++    c.run("graph info consumer -o '*:shared=False'")
++    assert "hwloc/1.0: SHARED: True" in c.out
++    c.run("graph info consumer -o '*:shared=False' -o 'hwloc*:shared!=False'")
++    assert "hwloc/1.0: SHARED: False" in c.out
