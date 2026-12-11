@@ -481,7 +481,7 @@ README는 소개와 탐색의 출발점입니다. 세부 요구사항은 아래 
 
 ## License & citation
 
-라이선스, 공개 저장소 주소, 저자 표기, 릴리스 버전 및 재현 가능한 인용 정보는 팀 합의와 외부 의존성·공개 데이터 사용 조건 검토 이후 추가할 예정입니다. 현재 설계 문서 버전(v0.1.0)은 소프트웨어 릴리스를 의미하지 않습니다. 제3자 벤치마크 및 논문은 각각의 원 출처와 이용 조건을 따릅니다. 관련 참고문헌은 [LITERATURE_REVIEW.md](docs/research/LITERATURE_REVIEW.md) 및 [BENCHMARK_SPEC.md](docs/evaluation/BENCHMARK_SPEC.md)를 참고하세요.
+AAH 코드와 문서는 [MIT License](LICENSE)를 따릅니다. 공개 저장소 주소, 저자 표기, 릴리스 버전 및 인용 정보는 추후 추가합니다. `docs/submission/data/track_b/`의 패치는 각 대상 저장소(sqllineage MIT, sphinx BSD-2-Clause, geopandas BSD-3-Clause, conan MIT)에 대한 변경이며, 해당 저장소의 라이선스를 따릅니다. 현재 설계 문서 버전(v0.1.0)은 소프트웨어 릴리스를 의미하지 않습니다. 제3자 벤치마크 및 논문은 각각의 원 출처와 이용 조건을 따릅니다. 관련 참고문헌은 [LITERATURE_REVIEW.md](docs/research/LITERATURE_REVIEW.md) 및 [BENCHMARK_SPEC.md](docs/evaluation/BENCHMARK_SPEC.md)를 참고하세요.
 
 ---
 

@@ -693,7 +693,7 @@ C03-A는 에이전트가 원인을 정확히 설명한 뒤 편집 없이 턴을 
 | 분석 코드 및 제출용 그림 | `analysis/main_analysis.py --amd01 --verify`로 집계를 재현한다. [조건별 성공률](../submission/figures/v2-success-rate.svg) · [토큰](../submission/figures/v2-tokens.svg) · [대비 및 구간](../submission/figures/v2-paired-effects.svg) |
 | 사전 생성 제출 자료 | [오프라인 대시보드](../submission/dashboard.html)와 [제출 증빙](../submission/EVIDENCE_PACK.md). 공개 묶음으로 Main v1·v2 집계를 재계산할 수 있다 |
 | 트랙 B 공개 자료 | [`docs/submission/data/track_b/`](../submission/data/track_b/manifest.json): 슬롯별 표(`slots.csv`), 에이전트 고정 패치 120개(`patches/<slot>.diff`), 파일 해시. `python -m analysis.track_b_public_export --check`로 재현을 확인한다. 동결 `configs/track_b/aah-track-b-main-v1-freeze.json`, 분석 `analysis/track_b_main_analysis.py` |
-| 라이선스, 공개 범위 및 재현 안내 | 트랙 B 공개 범위는 정했다(DL-045, 아래). AAH 코드 자체의 라이선스는 미정이다 |
+| 라이선스, 공개 범위 및 재현 안내 | 트랙 B 공개 범위는 정했다(DL-045, 아래). AAH 코드와 문서는 MIT License(`LICENSE`)다 |
 
 원시 private tests, 참조 패치, 비밀키, 개인 식별 정보와 민감한 내부 로그는 승인 및 적절한 평가 격리 없이 공개하지 않는다. 공개 데이터의 라이선스에 따라 배포 가능한 자료만 포함하며, 재현이 제한되는 부분은 보고한다.
 

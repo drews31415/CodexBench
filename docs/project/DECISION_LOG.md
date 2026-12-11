@@ -1490,7 +1490,8 @@
   - **공개 묶음:** `analysis/track_b_public_export.py` → `docs/submission/data/track_b/`. 파일은 `slots.csv`, 패치 120개, `manifest.json` `46fae2be…`이며 `--check`로 바이트 재현을 확인했다.
   - **내용 점검:** 개인 정보·인증·큐레이터 경로 문자열 검사에서 걸린 것이 없다.
   - **출처 라이선스:** 데이터셋 MIT. 대상 저장소는 sqllineage MIT, sphinx BSD-2-Clause, geopandas BSD-3-Clause, conan MIT로, 이미지의 LICENSE 파일에서 확인했다.
-  - **남은 것:** AAH 코드 자체의 라이선스, GitHub 저장소의 공개 여부, push는 사용자가 정한다.
+  - **남은 것:** GitHub 저장소의 공개 여부와 push는 사용자가 정한다.
+- **AAH 라이선스 (2026-12-11, 사용자 결정):** AAH 코드와 문서는 MIT License로 한다(`LICENSE`, 저작권 표기 `drews31415`). 공개 묶음의 패치는 대상 저장소의 라이선스를 따른다는 점을 README에 밝혔다.
 
 ## 9. 기존 아키텍처 결정 추적 (AD01–AD10)
 
@@ -1758,6 +1759,7 @@ flowchart TD
 | 2026-12-11 | DL-045 | Main 이후 정리 | 트랙 B | 임시 폴더 정리 수정(동결은 `749f26b` 코드 기준), 그래프 전략 사용 집계, 보고서·README 반영 | 사용자·개발 세션 | `dev_live.py`, `RESULTS_ANALYSIS.md`, `FINAL_REPORT.md`, `README.md` | 해당 없음 |
 | 2026-12-11 | DL-045 | G4 교차 검토 생략 | 트랙 B | 검토자 없음, 1인 승인·탐색적 해석을 한계로 보고 | 사용자 | 해당 없음 | 승인 |
 | 2026-12-11 | DL-045 | 트랙 B 공개 범위 | 트랙 B | 코드·문서·집계표·패치 공개, 키트·원시 로그 비공개; 공개 묶음 `docs/submission/data/track_b/` | 사용자 | `analysis/track_b_public_export.py` | 승인 |
+| 2026-12-11 | DL-045 | AAH 라이선스 MIT | 전체 | `LICENSE` 추가, README·보고서 갱신 | 사용자 | `LICENSE` | 승인 |
 
 ### 13.2. 결정과 학습·협업 연결
 
