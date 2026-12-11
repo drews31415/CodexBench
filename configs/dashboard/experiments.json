@@ -19,7 +19,7 @@
     "aah-track-b-main-v1": {
       "kind": "track_b",
       "label": "Track B Main (SWE-bench-Live)",
-      "status": "",
+      "status": "VALID_EXPLORATORY",
       "role": "main_result",
       "status_reason": "SWE-bench-Live 실제 저장소 8과제 × A–E × 3회(120슬롯)를 동결 설정 그대로 실행하고 큐레이터가 비공개 검사로 독립 판정한 주 결과. 규모가 작아 모든 해석은 탐색적이다.",
       "raw": "results/track-b-main",
@@ -31,7 +31,7 @@
         {"ref": "DL-044", "step": "Dev 실행·B4 보정", "detail": "Dev 슬롯으로 실행 경로와 판정기를 확인. A 1회 독립 판정 성공률 37.5%(3/8)로 난이도 기준 통과."},
         {"ref": "DL-045", "step": "Main 동결", "detail": "8과제 × A–E × 3회, 실행당 30분, 슬롯 규칙과 분석 설정을 동결하고 모델 호출 없는 사전 점검 40/40 통과 뒤 승인."},
         {"ref": "DL-045", "step": "Main 실행", "detail": "120/120 슬롯 종료. slot-0003(P01 B)은 회귀 검사 시간 초과로 REVIEW_REQUIRED였고 검토 뒤 B의 결과로 인정. slot-0091은 모델 호출 전 디스크 부족으로 멈췄다가 재개."},
-        {"ref": "DL-045", "step": "독립 판정", "detail": "큐레이터가 고정 패치를 비공개 검사로 판정하는 중. 판정이 들어오는 대로 이 화면의 수치가 갱신된다."}
+        {"ref": "DL-045", "step": "독립 판정", "detail": "큐레이터가 고정 패치 120개를 비공개 검사로 판정. PASS 77 · FAIL 42 · 평가기 시간 초과 1(slot-0003, 결측으로 둠)."}
       ]
     }
   },
