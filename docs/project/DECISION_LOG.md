@@ -1479,6 +1479,11 @@
 - B–E의 공개 검사 PASS(21–24/24)는 숨은 판정 PASS(16–17/24)보다 높다. 공개 검사가 성공을 과대평가한다.
 - 한계: 8과제·저장소 4개, 과제당 3회, 탐색적 해석, 공개 검사 사각지대.
 
+**Main 이후 정리 (2026-12-11).**
+- **실행기 임시 폴더 정리 수정:** `dev_live.remove_tree`는 읽기 전용 파일을 쓰기 가능으로 바꿔 지우고, 결과를 operator 기록 `temp_cleaned`에 남긴다. 테스트는 `test_track_b_main.py`에 있다. 이 수정으로 계획 해시에 들어가는 코드 해시가 바뀌었다. 그래서 동결 파일 `c7433ee1…`은 이제 커밋 `749f26b`의 코드에만 맞는다. Main 실행과 분석은 그 코드로 끝났으므로 결과에는 영향이 없다. 같은 동결로 다시 실행하려면 `749f26b`를 체크아웃해야 한다.
+- **그래프 전략 사용 집계:** D는 복구 12회 중 RELOCALIZE 2회, E는 16회 중 RELOCALIZE 3회·REVIEW_REGRESSION 2회를 썼고, 나머지는 GENERIC_RETRY였다. B·C는 18·17회 모두 GENERIC_RETRY였다.
+- **보고 반영:** `RESULTS_ANALYSIS.md` §2.6, `FINAL_REPORT.md` 초록·§8.8·§10, `README.md` 연구 진행 상태에 트랙 B 결과를 넣었다. G4 교차 검토와 G5 공개 범위 검토는 여전히 미완료다.
+
 ## 9. 기존 아키텍처 결정 추적 (AD01–AD10)
 
 | 기존 ID | 본 문서 ID | 의미 |
@@ -1742,6 +1747,7 @@ flowchart TD
 | 2026-12-10 | DL-045 | Main 중단 slot-0091 | 트랙 B | 디스크 부족으로 Docker 정지(모델 호출 전), 90/120 완료; 임시 폴더 166개(2.2GB) 삭제 | 사용자 | `%TEMP%\aah-*` | 승인 |
 | 2026-12-10 | DL-045 | Main 실행 완료 | 트랙 B | 120/120 닫힘, 판정 요청 120, 공개 PASS A15·B21·C22·D24·E22 (/24) | 사용자 | `results/track-b-main/` | 해당 없음 |
 | 2026-12-11 | DL-045 | Main 독립 판정·분석 | 트랙 B | PASS 77/120; 성공 A12·B16·C17·D16·E16; E−A +0.167 [−0.04,0.42], E−B 0, GRAPH_MAIN·CTX_MAIN ≈0 | 큐레이터·개발 세션 | `analysis/track_b_main_analysis.py`, `results/track-b-main/analysis/` | 해당 없음 |
+| 2026-12-11 | DL-045 | Main 이후 정리 | 트랙 B | 임시 폴더 정리 수정(동결은 `749f26b` 코드 기준), 그래프 전략 사용 집계, 보고서·README 반영 | 사용자·개발 세션 | `dev_live.py`, `RESULTS_ANALYSIS.md`, `FINAL_REPORT.md`, `README.md` | 해당 없음 |
 
 ### 13.2. 결정과 학습·협업 연결
 

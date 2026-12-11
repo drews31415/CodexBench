@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -108,6 +109,21 @@ def agent_errors(store_root):
         if event.get("type") == "error" or (isinstance(item, dict) and item.get("type") == "error"):
             found.append(str((item or event).get("message", ""))[:200])
     return found
+
+
+def remove_tree(path):
+    """Delete a work folder, read-only git files included; False (recorded) when it cannot.
+
+    DL-045: ``rmtree(ignore_errors=True)`` failed silently on read-only git objects on Windows and
+    left 166 folders (2.2 GB) during track B Main."""
+    def writable(function, target, _):
+        os.chmod(target, stat.S_IWRITE)
+        function(target)
+    try:
+        shutil.rmtree(path, onexc=writable)
+    except OSError:
+        return False
+    return not Path(path).exists()
 
 
 def sha256_file(path):
@@ -239,7 +255,7 @@ def run(mode, codex_linux, condition="A", plan_hash=None, credentials=None, task
     finally:
         if outside is not None:
             outside.stop()
-        shutil.rmtree(work, ignore_errors=True)
+        operator["temp_cleaned"] = remove_tree(work)
         operator["finished_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         out.mkdir(parents=True, exist_ok=True)
         store_bytes(out, "operator.json", canonical_json_bytes(operator))

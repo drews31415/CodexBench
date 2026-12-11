@@ -36,3 +36,15 @@ def test_limits_are_equal_across_conditions():
     assert {limits.wall_ms for limits, _ in conditions.values()} == {1_800_000}
     assert conditions["A"][0].max_turns == 1 and conditions["A"][1] == 0
     assert all(conditions[c][0].max_turns == 3 and conditions[c][1] == 2 for c in "BCDE")
+
+
+def test_remove_tree_deletes_read_only_files(tmp_path):
+    import os
+    import stat
+    work = tmp_path / "work"
+    objects = work / "source" / ".git" / "objects" / "ab"
+    objects.mkdir(parents=True)
+    blob = objects / "cdef"
+    blob.write_bytes(b"x")
+    os.chmod(blob, stat.S_IREAD)
+    assert main.dev_live.remove_tree(work) is True and not work.exists()
